@@ -1,6 +1,8 @@
 package io.rbware.zamboni.data.remote
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -33,35 +35,40 @@ class GamesheetLiveScoreboardClient(
      * nothing usable. Best-effort by design: the caller falls back to the REST snapshot, so a
      * change or outage on this undocumented feed only costs the live clock, not the whole game.
      */
-    suspend fun fetch(gameId: Long): GamesheetScoreboardData? = withTimeoutOrNull(TIMEOUT) {
-        suspendCancellableCoroutine { continuation ->
-            val request = Request.Builder()
-                .url("wss://$host/scoreboard/$gameId")
-                // The feed is served to the league's own website.
-                .header("Origin", ORIGIN)
-                .build()
-            val socket = client.newWebSocket(
-                request,
-                object : WebSocketListener() {
-                    override fun onMessage(webSocket: WebSocket, text: String) {
-                        val data = runCatching {
-                            GamesheetApi.json.decodeFromString<GamesheetScoreboardMessage>(text)
-                        }.getOrNull()
-                            ?.takeIf { it.type == LOAD || it.type == UPDATE }
-                            ?.data
-                        // Ignore clock-ticks and anything without a scoreboard; wait for a snapshot.
-                        if (data?.scoreboard != null && continuation.isActive) {
-                            webSocket.close(NORMAL_CLOSE, null)
-                            continuation.resume(data)
+    // Runs on the IO dispatcher so the timeout and the socket's resumption never wait on the
+    // main thread: the caller (viewModelScope) runs on Dispatchers.Main.immediate, and tying the
+    // wait to the main thread let a slow fetch stall the UI's refresh loop into a busy-spin.
+    suspend fun fetch(gameId: Long): GamesheetScoreboardData? = withContext(Dispatchers.IO) {
+        withTimeoutOrNull(TIMEOUT) {
+            suspendCancellableCoroutine { continuation ->
+                val request = Request.Builder()
+                    .url("wss://$host/scoreboard/$gameId")
+                    // The feed is served to the league's own website.
+                    .header("Origin", ORIGIN)
+                    .build()
+                val socket = client.newWebSocket(
+                    request,
+                    object : WebSocketListener() {
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            val data = runCatching {
+                                GamesheetApi.json.decodeFromString<GamesheetScoreboardMessage>(text)
+                            }.getOrNull()
+                                ?.takeIf { it.type == LOAD || it.type == UPDATE }
+                                ?.data
+                            // Ignore clock-ticks and anything without a scoreboard; wait for a snapshot.
+                            if (data?.scoreboard != null && continuation.isActive) {
+                                webSocket.close(NORMAL_CLOSE, null)
+                                continuation.resume(data)
+                            }
                         }
-                    }
 
-                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                        if (continuation.isActive) continuation.resume(null)
-                    }
-                },
-            )
-            continuation.invokeOnCancellation { socket.cancel() }
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    },
+                )
+                continuation.invokeOnCancellation { socket.cancel() }
+            }
         }
     }
 

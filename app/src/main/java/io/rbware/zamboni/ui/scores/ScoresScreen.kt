@@ -84,6 +84,7 @@ import io.rbware.zamboni.R
 import io.rbware.zamboni.data.model.League
 import io.rbware.zamboni.ui.components.MessageState
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -126,7 +127,10 @@ fun ScoresScreen(
         if (autoRefreshInterval == null) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                delay(viewModel.untilNextRefresh(autoRefreshInterval))
+                // Floor the wait: untilNextRefresh returns zero once the last load is older than
+                // the interval, and refreshSilently no-ops while a load is still in flight, so a
+                // zero wait would busy-spin the main thread (ANR) until that load finished.
+                delay(viewModel.untilNextRefresh(autoRefreshInterval).coerceAtLeast(1.seconds))
                 viewModel.refreshSilently()
             }
         }
