@@ -15,6 +15,8 @@ import io.rbware.zamboni.data.model.TeamSide
 import io.rbware.zamboni.data.model.TeamStat
 import io.rbware.zamboni.data.model.TeamStatType
 import io.rbware.zamboni.data.remote.GamesheetGoalDto
+import io.rbware.zamboni.data.remote.GamesheetLiveGoalDto
+import io.rbware.zamboni.data.remote.GamesheetScoreboardData
 import io.rbware.zamboni.data.remote.GamesheetSeasonDto
 import io.rbware.zamboni.data.remote.GamesheetTeamDto
 import io.rbware.zamboni.data.remote.GamesheetUnifiedGameDto
@@ -67,10 +69,20 @@ fun List<GamesheetSeasonDto>.currentRegularSeason(today: LocalDate): GamesheetSe
         ?: regular.maxByOrNull { it.startDate }
 }
 
-fun GamesheetUnifiedGameDto.toGame(seasonId: Long): Game {
-    val status = gamesheetStatus(this)
-    val showScore = status is GameStatus.Final || (status is GameStatus.Live && hasLiveData())
+fun GamesheetUnifiedGameDto.toGame(
+    seasonId: Long,
+    live: GamesheetScoreboardData? = null,
+    now: Instant = Instant.now(),
+): Game {
+    val restStatus = gamesheetStatus(this)
+    // The REST schedule carries no live score or clock; those come from the scoreboard socket,
+    // and only while it still says the game is in progress.
+    val liveNow = live?.takeIf { restStatus is GameStatus.Live && it.isInProgress() }
+    val status = liveNow?.toLiveStatus(now) ?: restStatus
+    val showScore = status is GameStatus.Final || liveNow != null || (restStatus is GameStatus.Live && hasLiveData())
     val upcoming = status !is GameStatus.Final
+    val awayScore = liveNow?.scoreboard?.total?.visitor ?: visitor.goals
+    val homeScore = liveNow?.scoreboard?.total?.home ?: home.goals
     return Game(
         id = nahlGameId(seasonId, gameId),
         league = Leagues.NAHL,
@@ -78,8 +90,8 @@ fun GamesheetUnifiedGameDto.toGame(seasonId: Long): Game {
         status = status,
         away = visitor.toTeam(),
         home = home.toTeam(),
-        awayScore = if (showScore) visitor.goals else null,
-        homeScore = if (showScore) home.goals else null,
+        awayScore = if (showScore) awayScore else null,
+        homeScore = if (showScore) homeScore else null,
         venue = location?.takeIf { it.isNotBlank() },
         // The API sends the current record, which is only right for games yet to be played.
         awayRecord = if (upcoming) visitor.overallRecord else null,
@@ -88,11 +100,26 @@ fun GamesheetUnifiedGameDto.toGame(seasonId: Long): Game {
 }
 
 /**
- * Full details for one game. Gamesheet has no assists, strengths or player photos, so goals
- * only carry the scorer and time.
+ * Full details for one game. Gamesheet has no assists or strengths, so goals carry only the
+ * scorer and time. [live], when present for a game in progress, supplies the score, clock,
+ * shots and goals the REST feed withholds until the game is over.
  */
-fun GamesheetUnifiedGameDto.toGameDetails(seasonId: Long, suggestedRefresh: Duration?): GameDetails {
-    val game = toGame(seasonId)
+fun GamesheetUnifiedGameDto.toGameDetails(
+    seasonId: Long,
+    suggestedRefresh: Duration?,
+    live: GamesheetScoreboardData? = null,
+    now: Instant = Instant.now(),
+): GameDetails {
+    val game = toGame(seasonId, live, now)
+    val liveNow = live?.takeIf { gamesheetStatus(this) is GameStatus.Live && it.isInProgress() }
+    if (liveNow != null) {
+        return GameDetails(
+            game = game,
+            goals = liveNow.liveGoals(),
+            teamStats = liveNow.liveTeamStats(),
+            suggestedRefresh = suggestedRefresh,
+        )
+    }
     val started = game.awayScore != null
     return GameDetails(
         game = game,
@@ -128,6 +155,99 @@ internal fun gamesheetStatus(game: GamesheetUnifiedGameDto): GameStatus = when (
         "postpone" in status -> GameStatus.Postponed
         "cancel" in status -> GameStatus.Cancelled
         else -> GameStatus.Scheduled
+    }
+}
+
+/* ---- Live scoreboard socket ([GamesheetScoreboardData]) ---- */
+
+private fun GamesheetScoreboardData.isInProgress(): Boolean =
+    status?.equals("in progress", ignoreCase = true) == true
+
+/**
+ * The live status: period, clock and whether it's running, so the UI can count it down from
+ * [now]. The socket extrapolates [GamesheetClockTimeDto.clock] to the moment it sends the
+ * message, so [now] (when the app received it) is the right anchor for the countdown.
+ */
+private fun GamesheetScoreboardData.toLiveStatus(now: Instant): GameStatus.Live {
+    val clockText = clock?.time?.clock?.takeIf { it.isNotBlank() }
+    val seconds = clockText?.let(::clockRemainingSeconds)
+    val running = clock?.time?.running == true
+    val shootout = hasShootout || clock?.period?.let { it.equals("SO", ignoreCase = true) } == true
+    return GameStatus.Live(
+        period = if (shootout) null else livePeriodNumber(clock?.period) ?: clock?.rawPeriod?.takeIf { it > 0 },
+        clock = clockText,
+        shootout = shootout,
+        secondsRemaining = seconds,
+        clockRunning = running && seconds != null,
+        clockAsOf = if (running) now else null,
+    )
+}
+
+/** Both teams' live goals in the order scored, with the running score. Shootout goals are left out. */
+private fun GamesheetScoreboardData.liveGoals(): List<Goal> {
+    class Scored(val side: TeamSide, val dto: GamesheetLiveGoalDto, val period: Int, val elapsedSeconds: Int)
+
+    val scored = listOf(TeamSide.AWAY to visitorGoalDetails, TeamSide.HOME to homeGoalDetails).flatMap { (side, list) ->
+        list.mapNotNull { goal ->
+            val period = livePeriodNumber(goal.period) ?: return@mapNotNull null
+            val elapsed = elapsedSeconds(goal.time, period) ?: return@mapNotNull null
+            Scored(side, goal, period, elapsed)
+        }
+    }.sortedWith(compareBy({ it.period }, { it.elapsedSeconds }))
+
+    var away = 0
+    var home = 0
+    return scored.mapIndexed { index, goal ->
+        if (goal.side == TeamSide.AWAY) away++ else home++
+        Goal(
+            id = index.toLong(),
+            side = goal.side,
+            period = goal.period,
+            isOvertime = goal.period > REGULATION_PERIODS,
+            timeInPeriod = formatSeconds(goal.elapsedSeconds),
+            awayScore = away,
+            homeScore = home,
+            // Not provided by the live feed.
+            strength = GoalStrength.EVEN,
+            emptyNet = false,
+            scorer = GoalPlayer(
+                // The live feed gives no scorer ID; the ordinal keeps goals distinct.
+                id = index.toLong(),
+                name = "${titleCase(goal.dto.firstName)} ${titleCase(goal.dto.lastName)}".trim(),
+                number = null,
+                headshotUrl = goal.dto.photoUrl?.let(::withImageVariant),
+                seasonTotal = null,
+            ),
+            assists = null,
+        )
+    }
+}
+
+private fun GamesheetScoreboardData.liveTeamStats(): List<TeamStat> = buildList {
+    val awayShots = totalVisitorShots
+    val homeShots = totalHomeShots
+    if (awayShots != null && homeShots != null) {
+        add(TeamStat(TeamStatType.SHOTS_ON_GOAL, StatValue.Number(awayShots.toDouble()), StatValue.Number(homeShots.toDouble())))
+    }
+}
+
+/** Remaining period time "MM:SS" as seconds, or null if it isn't that shape. */
+private fun clockRemainingSeconds(clock: String): Int? {
+    val parts = clock.split(':')
+    if (parts.size != 2) return null
+    val minutes = parts[0].toIntOrNull() ?: return null
+    val seconds = parts[1].toIntOrNull() ?: return null
+    return minutes * 60 + seconds
+}
+
+/** "P1"-"P3" as 1-3, "P4"/"OT" as 4 and up. Null for the shootout, FINAL or anything unknown. */
+internal fun livePeriodNumber(period: String?): Int? {
+    val p = period?.trim()?.uppercase() ?: return null
+    return when {
+        p == "SO" || p == "SHOOTOUT" || p == "FINAL" -> null
+        p.startsWith("OT") -> p.removePrefix("OT").trim().ifEmpty { "1" }.toIntOrNull()?.plus(REGULATION_PERIODS)
+        p.startsWith("P") -> p.removePrefix("P").trim().toIntOrNull()
+        else -> p.toIntOrNull()
     }
 }
 

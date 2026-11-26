@@ -7,6 +7,8 @@ import io.rbware.zamboni.data.model.League
 import io.rbware.zamboni.data.model.Schedule
 import io.rbware.zamboni.data.model.Team
 import io.rbware.zamboni.data.remote.GamesheetApi
+import io.rbware.zamboni.data.remote.GamesheetLiveScoreboardClient
+import io.rbware.zamboni.data.remote.GamesheetScoreboardData
 import io.rbware.zamboni.data.remote.GamesheetSeasonDto
 import io.rbware.zamboni.data.teams.TeamRepository
 import kotlinx.coroutines.CancellationException
@@ -37,6 +39,7 @@ import kotlin.time.TimeSource
 class GamesheetNahlRepository(
     private val api: GamesheetApi,
     private val apiKey: suspend () -> String?,
+    private val liveScoreboard: GamesheetLiveScoreboardClient? = null,
     private val clubNid: String = LONE_STAR_BRAHMAS_NID,
     private val clock: Clock = Clock.system(ZoneId.of("America/Chicago")),
 ) : ScoresRepository, TeamRepository {
@@ -58,13 +61,14 @@ class GamesheetNahlRepository(
 
     override suspend fun getSchedule(date: LocalDate): Schedule = coroutineScope {
         val key = apiKey() ?: return@coroutineScope Schedule(date = date, games = emptyList())
-        val games = seasons(key).coveringDate(date).map { season ->
+        val dtos = seasons(key).coveringDate(date).map { season ->
             async {
                 api.getUnifiedSchedule(key, season.id, start = date.toString(), end = date.plusDays(1).toString())
-                    .data.orEmpty()
-                    .map { it.toGame(season.id) }
+                    .data.orEmpty().map { season.id to it }
             }
-        }.awaitAll().flatten().sortedBy { it.startTime }
+        }.awaitAll().flatten()
+        val live = fetchLive(dtos.filter { gamesheetStatus(it.second) is GameStatus.Live }.map { it.second.gameId })
+        val games = dtos.map { (seasonId, dto) -> dto.toGame(seasonId, live[dto.gameId]) }.sortedBy { it.startTime }
         Schedule(date = date, games = games, suggestedRefresh = refreshFor(games.any { it.status is GameStatus.Live }))
     }
 
@@ -75,7 +79,17 @@ class GamesheetNahlRepository(
             ?.firstOrNull { it.gameId == apiGameId }
             ?: throw GameNotFoundException(gameId)
         val live = gamesheetStatus(game) is GameStatus.Live
-        return game.toGameDetails(seasonId, refreshFor(live))
+        val liveData = if (live) liveScoreboard?.fetch(apiGameId) else null
+        return game.toGameDetails(seasonId, refreshFor(live), liveData)
+    }
+
+    /** The live scoreboard for each in-progress [gameIds], keyed by game ID. Best-effort. */
+    private suspend fun fetchLive(gameIds: List<Long>): Map<Long, GamesheetScoreboardData> = coroutineScope {
+        val client = liveScoreboard ?: return@coroutineScope emptyMap()
+        gameIds.map { id -> async { client.fetch(id)?.let { id to it } } }
+            .awaitAll()
+            .filterNotNull()
+            .toMap()
     }
 
     /** Teams in the current regular season, sorted by name. Empty without a key. */

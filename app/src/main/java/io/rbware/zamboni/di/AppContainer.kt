@@ -14,6 +14,7 @@ import io.rbware.zamboni.data.preferences.EnabledLeaguesMigration
 import io.rbware.zamboni.data.preferences.LegacyPreferencesMigration
 import io.rbware.zamboni.data.preferences.UserPreferencesRepository
 import io.rbware.zamboni.data.remote.GamesheetApi
+import io.rbware.zamboni.data.remote.GamesheetLiveScoreboardClient
 import io.rbware.zamboni.data.remote.HockeyNerdApi
 import io.rbware.zamboni.data.remote.HockeyTechApi
 import io.rbware.zamboni.data.remote.NhlApi
@@ -108,6 +109,7 @@ class AppContainer(context: Context) {
             .build()
             .create(),
         apiKey = gamesheetKeyProvider::current,
+        liveScoreboard = GamesheetLiveScoreboardClient(okHttpClient),
     )
 
     /** One Retrofit client for every HockeyTech league; each call names its league. */

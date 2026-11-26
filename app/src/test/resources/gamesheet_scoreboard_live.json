@@ -1,0 +1,61 @@
+{
+    "type": "scoreboard-load",
+    "time": 1795655939103,
+    "seq": 771,
+    "data": {
+        "scoreboard": {
+            "01": {
+                "home": 1,
+                "visitor": 0
+            },
+            "02": {
+                "home": 0,
+                "visitor": 0
+            },
+            "03": {
+                "home": 0,
+                "visitor": 0
+            },
+            "04": {
+                "home": 0,
+                "visitor": 0
+            },
+            "so": {
+                "home": 0,
+                "visitor": 0
+            },
+            "total": {
+                "home": 1,
+                "visitor": 0
+            }
+        },
+        "totalHomeShots": 5,
+        "totalVisitorShots": 1,
+        "homeGoalDetails": [
+            {
+                "photoURL": "https://imagedelivery.net/ErrQpIaCOWR-Tz51PhN1zA/9c0fd5db-6813-4435-922b-ee177c755700",
+                "firstName": "VINCENZO",
+                "lastName": "CAPANO",
+                "period": "P1",
+                "time": "19:30"
+            }
+        ],
+        "visitorGoalDetails": [],
+        "hasOvertime": false,
+        "hasShootout": false,
+        "status": "in progress",
+        "timeZoneName": "America/Chicago",
+        "clock": {
+            "action": "start",
+            "id": null,
+            "period": "P1",
+            "time": {
+                "clock": "14:07",
+                "real": "2026-11-26T01:18:12.674Z",
+                "running": true,
+                "_rawClock": "01:14:53"
+            },
+            "_rawPeriod": 1
+        }
+    }
+}

@@ -9,6 +9,8 @@ import io.rbware.zamboni.data.model.TeamStatType
 import io.rbware.zamboni.data.remote.GamesheetApi
 import io.rbware.zamboni.data.remote.GamesheetMyClubDto
 import io.rbware.zamboni.data.remote.GamesheetResponse
+import io.rbware.zamboni.data.remote.GamesheetScoreboardData
+import io.rbware.zamboni.data.remote.GamesheetScoreboardMessage
 import io.rbware.zamboni.data.remote.GamesheetTeamDto
 import io.rbware.zamboni.data.remote.GamesheetUnifiedGameDto
 import io.rbware.zamboni.data.scores.coveringDate
@@ -44,6 +46,12 @@ class GamesheetMapperTest {
     private val seasons by lazy { load<GamesheetMyClubDto>("gamesheet_myclub.json").seasons }
 
     private fun day(name: String) = load<List<GamesheetUnifiedGameDto>>(name)
+
+    /** A live scoreboard socket snapshot (a {type, data} message, not the REST {status, data}). */
+    private fun liveScoreboard(name: String): GamesheetScoreboardData {
+        val text = checkNotNull(javaClass.classLoader?.getResource(name)).readText()
+        return checkNotNull(GamesheetApi.json.decodeFromString<GamesheetScoreboardMessage>(text).data)
+    }
 
     @Test
     fun seasons_pickCoveringAndRegular() {
@@ -85,6 +93,44 @@ class GamesheetMapperTest {
         assertEquals("8-9-3-0", live.homeRecord)
         assertEquals(Instant.parse("2026-11-14T20:30:00Z"), live.startTime)
         assertTrue(live.home.logo!!.light.endsWith("/256"))
+    }
+
+    @Test
+    fun liveScoreboard_overlaysScoreAndClock() {
+        val now = Instant.parse("2026-11-26T01:32:00Z")
+        val live = liveScoreboard("gamesheet_scoreboard_live.json")
+        val game = day("gamesheet_unified_live.json").first { it.gameId == 2908880L }.toGame(season, live, now)
+
+        val status = game.status as GameStatus.Live
+        assertEquals(1, status.period)
+        assertEquals("14:07", status.clock)
+        assertEquals(14 * 60 + 7, status.secondsRemaining)
+        assertTrue(status.clockRunning)
+        assertEquals(now, status.clockAsOf)
+        // The live feed has the score the REST schedule withholds while the game is on.
+        assertEquals(0, game.awayScore)
+        assertEquals(1, game.homeScore)
+    }
+
+    @Test
+    fun liveScoreboard_detailsHaveGoalsAndShots() {
+        val live = liveScoreboard("gamesheet_scoreboard_live.json")
+        val details = day("gamesheet_unified_live.json").first { it.gameId == 2908880L }
+            .toGameDetails(season, 30.seconds, live, Instant.parse("2026-11-26T01:32:00Z"))
+
+        val goal = details.goals.single()
+        assertEquals(TeamSide.HOME, goal.side)
+        assertEquals(1, goal.period)
+        // Scored with 19:30 left in a 20-minute period.
+        assertEquals("0:30", goal.timeInPeriod)
+        assertEquals("Vincenzo Capano", goal.scorer.name)
+        assertTrue(goal.scorer.headshotUrl!!.endsWith("/256"))
+        assertEquals(0, goal.awayScore)
+        assertEquals(1, goal.homeScore)
+
+        val shots = details.teamStats.first { it.type == TeamStatType.SHOTS_ON_GOAL }
+        assertEquals(StatValue.Number(1.0), shots.away)
+        assertEquals(StatValue.Number(5.0), shots.home)
     }
 
     @Test
