@@ -18,10 +18,15 @@ data class GameSnapshot(
     val homeScore: Int,
     /** Epoch millis of the check that produced this snapshot. */
     val observedAt: Long,
+    /** Whether the pre-game reminder has already been produced for this game. */
+    val reminded: Boolean = false,
 )
 
 sealed interface GameEvent {
     val game: Game
+
+    /** The game starts within [GameEventDetector.REMINDER_LEAD]. */
+    data class Upcoming(override val game: Game) : GameEvent
 
     data class Started(override val game: Game) : GameEvent
 
@@ -39,18 +44,20 @@ val Game.phase: GamePhase
         GameStatus.Postponed, GameStatus.Cancelled -> GamePhase.OTHER
     }
 
-fun Game.snapshot(now: Instant) = GameSnapshot(
+fun Game.snapshot(now: Instant, reminded: Boolean = false) = GameSnapshot(
     phase = phase,
     awayScore = awayScore ?: 0,
     homeScore = homeScore ?: 0,
     observedAt = now.toEpochMilli(),
+    reminded = reminded,
 )
 
 /**
  * Works out what changed in a game between two checks.
  *
  * The first time a game is seen there is nothing to compare against, so it only produces a
- * start event (if the game began moments ago); anything else is taken as the starting point.
+ * reminder or start event (if the game is about to begin or began moments ago); anything else
+ * is taken as the starting point.
  * This keeps a newly added favorite or a fresh install from replaying a game in progress.
  */
 object GameEventDetector {
@@ -63,9 +70,20 @@ object GameEventDetector {
      */
     val STALE_AFTER: Duration = Duration.ofMinutes(20)
 
+    /** How long before puck drop the reminder goes out. */
+    val REMINDER_LEAD: Duration = Duration.ofMinutes(15)
+
     fun detect(previous: GameSnapshot?, game: Game, now: Instant): List<GameEvent> {
         val phase = game.phase
         val recentlyStarted = Duration.between(game.startTime, now) <= START_GRACE
+
+        // Once the listed start time has passed, the start alert is the better news, so a
+        // late check skips the reminder. A scheduled game can't produce any other event.
+        if (phase == GamePhase.SCHEDULED) {
+            val untilStart = Duration.between(now, game.startTime)
+            val due = previous?.reminded != true && untilStart > Duration.ZERO && untilStart <= REMINDER_LEAD
+            return if (due) listOf(GameEvent.Upcoming(game)) else emptyList()
+        }
 
         if (previous == null) {
             return if (phase == GamePhase.LIVE && recentlyStarted) listOf(GameEvent.Started(game)) else emptyList()

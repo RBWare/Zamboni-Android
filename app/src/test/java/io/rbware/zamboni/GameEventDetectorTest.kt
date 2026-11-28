@@ -113,6 +113,30 @@ class GameEventDetectorTest {
     }
 
     @Test
+    fun scheduled_withinReminderLead_reportsUpcoming() {
+        val before = snapshotOf(game(GameStatus.Scheduled), minutes(-30))
+        assertEquals(listOf("Upcoming" to null), detect(before, game(GameStatus.Scheduled), minutes(-15)))
+        assertEquals(listOf("Upcoming" to null), detect(null, game(GameStatus.Scheduled), minutes(-3)))
+    }
+
+    @Test
+    fun scheduled_beforeReminderLead_isSilent() {
+        assertEquals(emptyList<Any>(), detect(null, game(GameStatus.Scheduled), minutes(-16)))
+    }
+
+    @Test
+    fun scheduled_alreadyReminded_isSilent() {
+        val before = game(GameStatus.Scheduled).snapshot(minutes(-15), reminded = true)
+        assertEquals(emptyList<Any>(), detect(before, game(GameStatus.Scheduled), minutes(-5)))
+    }
+
+    @Test
+    fun scheduled_pastStartTime_skipsReminder() {
+        val before = snapshotOf(game(GameStatus.Scheduled), minutes(-30))
+        assertEquals(emptyList<Any>(), detect(before, game(GameStatus.Scheduled), minutes(1)))
+    }
+
+    @Test
     fun snapshot_recordsPhaseAndScores() {
         val snapshot = game(live, 2, 1).snapshot(minutes(30))
         assertEquals(GameSnapshot(GamePhase.LIVE, 2, 1, minutes(30).toEpochMilli()), snapshot)
@@ -129,6 +153,23 @@ class GameEventDetectorTest {
     fun nextPoll_laterToday_wakesAtPuckDrop() {
         val games = listOf(game(GameStatus.Scheduled))
         assertEquals(Duration.ofHours(3), NotificationChecker.nextGamePoll(games, minutes(-180)))
+    }
+
+    @Test
+    fun nextPoll_withReminders_wakesBeforePuckDrop() {
+        val lead = Duration.ofMinutes(15)
+        val games = listOf(game(GameStatus.Scheduled))
+        assertEquals(Duration.ofMinutes(165), NotificationChecker.nextGamePoll(games, minutes(-180), lead))
+        // Reminder time passed: wake at puck drop.
+        assertEquals(Duration.ofMinutes(10), NotificationChecker.nextGamePoll(games, minutes(-10), lead))
+    }
+
+    @Test
+    fun nextPoll_withReminders_laterGameReminderBeforeEarlierStart() {
+        val lead = Duration.ofMinutes(15)
+        val games = listOf(game(GameStatus.Scheduled), game(GameStatus.Scheduled, startTime = minutes(10)).copy(id = "g2"))
+        // At -10: game 1 starts in 10, game 2's reminder is due in 5.
+        assertEquals(Duration.ofMinutes(5), NotificationChecker.nextGamePoll(games, minutes(-10), lead))
     }
 
     @Test

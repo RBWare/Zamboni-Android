@@ -144,12 +144,15 @@ class NotificationChecker(
         val alerts = mutableListOf<GameAlert>()
 
         for (game in games) {
-            val events = GameEventDetector.detect(snapshots[game.id], game, now)
-            snapshots[game.id] = game.snapshot(now)
+            val previous = snapshots[game.id]
+            val events = GameEventDetector.detect(previous, game, now)
+            val reminded = previous?.reminded == true || events.any { it is GameEvent.Upcoming }
+            snapshots[game.id] = game.snapshot(now, reminded)
             // Still tracked, so unmuting doesn't replay what happened meanwhile.
             if (game.id in muted) continue
             for (event in events) {
                 val type = when (event) {
+                    is GameEvent.Upcoming -> NotificationType.GAME_REMINDER
                     is GameEvent.Started -> NotificationType.GAME_START
                     is GameEvent.Scored -> NotificationType.GOALS
                     is GameEvent.Ended -> NotificationType.FINAL_SCORE
@@ -160,7 +163,8 @@ class NotificationChecker(
             }
         }
 
-        val nextPoll = nextGamePoll(games, now)
+        val reminderLead = GameEventDetector.REMINDER_LEAD.takeIf { NotificationType.GAME_REMINDER in enabled }
+        val nextPoll = nextGamePoll(games, now, reminderLead)
             // A failed fetch during a live game shouldn't wait for the periodic check.
             ?: RETRY_DELAY.takeIf { anyFailed && state.games.values.any { it.phase == GamePhase.LIVE } }
         return GameResult(games, snapshots, alerts, nextPoll)
@@ -296,6 +300,7 @@ class NotificationChecker(
 
         private val GAME_TYPES = setOf(
             NotificationType.GAME_START,
+            NotificationType.GAME_REMINDER,
             NotificationType.GOALS,
             NotificationType.FINAL_SCORE,
             NotificationType.LIVE_UPDATES,
@@ -338,19 +343,24 @@ class NotificationChecker(
          * How soon to check [games] again: often while one is live or about to start (leagues
          * usually mark a game live a few minutes after its listed time), at puck drop when the
          * next game is later today, otherwise null.
+         *
+         * @param reminderLead when reminders are on, also wake this long before each puck drop.
          */
-        fun nextGamePoll(games: List<Game>, now: Instant): Duration? {
+        fun nextGamePoll(games: List<Game>, now: Instant, reminderLead: Duration? = null): Duration? {
             if (games.any { it.phase == GamePhase.LIVE }) return LIVE_POLL
-            val nextStart = games
-                .filter { it.phase == GamePhase.SCHEDULED && Duration.between(it.startTime, now) < OVERDUE_LIMIT }
-                .minOfOrNull { it.startTime }
-                ?: return null
-            val untilStart = Duration.between(now, nextStart)
-            return when {
-                untilStart <= LIVE_POLL -> LIVE_POLL
-                untilStart <= LOOKAHEAD -> untilStart
-                else -> null
+            val scheduled = games.filter {
+                it.phase == GamePhase.SCHEDULED && Duration.between(it.startTime, now) < OVERDUE_LIMIT
             }
+            val nextStart = scheduled.minOfOrNull { it.startTime } ?: return null
+            if (Duration.between(now, nextStart) <= LIVE_POLL) return LIVE_POLL
+            // Every game's start and reminder time, so a later game's reminder isn't skipped
+            // while waiting for an earlier game's puck drop.
+            val untilNext = scheduled
+                .flatMap { listOfNotNull(it.startTime, reminderLead?.let(it.startTime::minus)) }
+                .map { Duration.between(now, it) }
+                .filter { it > Duration.ZERO }
+                .min()
+            return untilNext.takeIf { it <= LOOKAHEAD }
         }
     }
 }

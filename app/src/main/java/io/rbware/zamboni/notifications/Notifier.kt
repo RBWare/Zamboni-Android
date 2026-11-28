@@ -32,7 +32,7 @@ import io.rbware.zamboni.data.model.TeamSide
  * Builds and posts notifications. Each [NotificationType] has its own channel, so people can
  * fine-tune sound and importance per type in system settings.
  *
- * Each game uses a single notification that is updated as it goes (start, goals, final),
+ * Each game uses a single notification that is updated as it goes (reminder, start, goals, final),
  * so the shade shows the latest state of the game instead of a stack of old alerts.
  */
 class Notifier(private val context: Context) {
@@ -92,6 +92,14 @@ class Notifier(private val context: Context) {
     fun postGameEvent(event: GameEvent, scorer: GoalPlayer? = null) {
         val game = event.game
         val (type, title, text) = when (event) {
+            is GameEvent.Upcoming -> Triple(
+                NotificationType.GAME_REMINDER,
+                matchup(game),
+                context.getString(
+                    R.string.notif_game_reminder,
+                    DateFormat.getTimeFormat(context).format(java.util.Date.from(game.startTime)),
+                ),
+            )
             is GameEvent.Started -> Triple(
                 NotificationType.GAME_START,
                 matchup(game),
@@ -344,6 +352,7 @@ fun channelSettingsIntent(context: Context, type: NotificationType): Intent =
 val NotificationType.channelId: String
     get() = when (this) {
         NotificationType.GAME_START -> "game_start"
+        NotificationType.GAME_REMINDER -> "game_reminder"
         NotificationType.GOALS -> "goals"
         NotificationType.FINAL_SCORE -> "final_score"
         NotificationType.LIVE_UPDATES -> "live_updates"

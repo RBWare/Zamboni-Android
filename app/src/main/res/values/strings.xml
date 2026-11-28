@@ -214,6 +214,8 @@
     <!-- Notification types -->
     <string name="notification_game_start">Game start</string>
     <string name="notification_game_start_desc">When a game involving your teams begins</string>
+    <string name="notification_game_reminder">15 minutes before</string>
+    <string name="notification_game_reminder_desc">A heads-up 15 minutes before your teams\' games begin</string>
     <string name="notification_goals">Goals</string>
     <string name="notification_goals_desc">Every goal scored in your teams\' games</string>
     <string name="notification_final_score">Final score</string>
@@ -242,6 +244,8 @@
     <!-- Posted notifications -->
     <string name="notif_matchup">%1$s at %2$s</string>
     <string name="notif_game_started">The game has started</string>
+    <!-- Reminder before a game, e.g. "Puck drops at 7:00 PM". -->
+    <string name="notif_game_reminder">Puck drops at %1$s</string>
     <string name="notif_goal_title">Goal! %1$s</string>
     <string name="notif_goals_title">Goals: %1$s</string>
     <string name="notif_final_title_winner">Final: %1$s win</string>
