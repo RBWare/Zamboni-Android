@@ -112,6 +112,44 @@ class GamesheetMapperTest {
         assertEquals(1, game.homeScore)
     }
 
+    /**
+     * Amarillo at Lone Star, 7:30 PM CST (01:30Z) on Nov 28 2026: at 6:37 PM Gamesheet already
+     * listed it in progress, with the socket showing no clock and nothing scored.
+     */
+    @Test
+    fun pregame_inProgressBeforePuckDropIsScheduled() {
+        val dto = day("gamesheet_unified_pregame.json").single()
+        assertEquals("in_progress", dto.status)
+        val live = liveScoreboard("gamesheet_scoreboard_pregame.json")
+        val hourBefore = Instant.parse("2026-11-29T00:37:00Z")
+
+        val game = dto.toGame(season, live, hourBefore)
+        assertEquals(GameStatus.Scheduled, game.status)
+        assertNull(game.awayScore)
+        assertEquals(Instant.parse("2026-11-29T01:30:00Z"), game.startTime)
+        // Same without the socket.
+        assertEquals(GameStatus.Scheduled, dto.toGame(season, null, hourBefore).status)
+        assertEquals(GameStatus.Scheduled, dto.toGameDetails(season, null, live, hourBefore).game.status)
+    }
+
+    @Test
+    fun pregame_liveOnceStartTimePasses() {
+        val dto = day("gamesheet_unified_pregame.json").single()
+        val live = liveScoreboard("gamesheet_scoreboard_pregame.json")
+        val afterStart = Instant.parse("2026-11-29T01:31:00Z")
+        assertTrue(dto.toGame(season, live, afterStart).status is GameStatus.Live)
+        assertTrue(dto.toGame(season, null, afterStart).status is GameStatus.Live)
+    }
+
+    @Test
+    fun pregame_liveEarlyOnceTheClockRuns() {
+        // A socket with a clock means the puck has dropped, even before the listed time.
+        val dto = day("gamesheet_unified_pregame.json").single()
+        val running = liveScoreboard("gamesheet_scoreboard_live.json")
+        val status = dto.toGame(season, running, Instant.parse("2026-11-29T01:25:00Z")).status
+        assertEquals("14:07", (status as GameStatus.Live).clock)
+    }
+
     @Test
     fun liveScoreboard_detailsHaveGoalsAndShots() {
         val live = liveScoreboard("gamesheet_scoreboard_live.json")

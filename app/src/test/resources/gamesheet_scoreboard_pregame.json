@@ -1,0 +1,42 @@
+{
+  "type": "scoreboard-load",
+  "time": 1795912746639,
+  "seq": 244,
+  "data": {
+    "scoreboard": {
+      "01": {
+        "home": 0,
+        "visitor": 0
+      },
+      "02": {
+        "home": 0,
+        "visitor": 0
+      },
+      "03": {
+        "home": 0,
+        "visitor": 0
+      },
+      "04": {
+        "home": 0,
+        "visitor": 0
+      },
+      "so": {
+        "home": 0,
+        "visitor": 0
+      },
+      "total": {
+        "home": 0,
+        "visitor": 0
+      }
+    },
+    "totalHomeShots": 0,
+    "totalVisitorShots": 0,
+    "homeGoalDetails": [],
+    "visitorGoalDetails": [],
+    "hasOvertime": false,
+    "hasShootout": false,
+    "status": "in progress",
+    "timeZoneName": "America/Chicago",
+    "clock": null
+  }
+}

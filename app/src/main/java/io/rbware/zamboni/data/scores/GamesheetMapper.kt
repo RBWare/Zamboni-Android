@@ -75,10 +75,14 @@ fun GamesheetUnifiedGameDto.toGame(
     now: Instant = Instant.now(),
 ): Game {
     val restStatus = gamesheetStatus(this)
+    val pregame = restStatus is GameStatus.Live && !isUnderway(live, now)
     // The REST schedule carries no live score or clock; those come from the scoreboard socket,
     // and only while it still says the game is in progress.
-    val liveNow = live?.takeIf { restStatus is GameStatus.Live && it.isInProgress() }
-    val status = liveNow?.toLiveStatus(now) ?: restStatus
+    val liveNow = live?.takeIf { restStatus is GameStatus.Live && !pregame && it.isInProgress() }
+    val status = when {
+        pregame -> GameStatus.Scheduled
+        else -> liveNow?.toLiveStatus(now) ?: restStatus
+    }
     val showScore = status is GameStatus.Final || liveNow != null || (restStatus is GameStatus.Live && hasLiveData())
     val upcoming = status !is GameStatus.Final
     val awayScore = liveNow?.scoreboard?.total?.visitor ?: visitor.goals
@@ -111,7 +115,7 @@ fun GamesheetUnifiedGameDto.toGameDetails(
     now: Instant = Instant.now(),
 ): GameDetails {
     val game = toGame(seasonId, live, now)
-    val liveNow = live?.takeIf { gamesheetStatus(this) is GameStatus.Live && it.isInProgress() }
+    val liveNow = live?.takeIf { game.status is GameStatus.Live && it.isInProgress() }
     if (liveNow != null) {
         return GameDetails(
             game = game,
@@ -135,6 +139,27 @@ fun GamesheetUnifiedGameDto.toGameDetails(
  */
 private fun GamesheetUnifiedGameDto.hasLiveData(): Boolean =
     listOf(home, visitor).any { it.goals > 0 || (it.shots ?: 0) > 0 }
+
+/**
+ * Whether a game Gamesheet lists as in progress has actually begun. Gamesheet flips the status
+ * as soon as the scorekeeper opens the game sheet, often an hour before puck drop. Until then
+ * the socket has no clock and nothing is scored, so the game counts as begun once the socket
+ * shows a clock, a goal or a shot, or failing that once the listed start time has passed (the
+ * fallback when the socket can't be reached).
+ */
+private fun GamesheetUnifiedGameDto.isUnderway(live: GamesheetScoreboardData?, now: Instant): Boolean {
+    if (hasLiveData()) return true
+    if (live != null && live.isInProgress() && live.hasStarted()) return true
+    return !now.isBefore(Instant.parse(timeStampZulu))
+}
+
+/** The socket shows a clock, or something has been scored or shot. */
+private fun GamesheetScoreboardData.hasStarted(): Boolean {
+    val total = scoreboard?.total
+    return clock?.time?.clock?.isNotBlank() == true ||
+        (total != null && (total.home > 0 || total.visitor > 0)) ||
+        (totalHomeShots ?: 0) > 0 || (totalVisitorShots ?: 0) > 0
+}
 
 internal fun gamesheetStatus(game: GamesheetUnifiedGameDto): GameStatus = when (val status = game.status.lowercase()) {
     "final" -> {
