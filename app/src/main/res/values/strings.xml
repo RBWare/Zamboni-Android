@@ -316,4 +316,35 @@
     <string name="social_removed">Removed %1$s</string>
     <string name="undo">Undo</string>
     <string name="cancel">Cancel</string>
+
+    <!-- App updates from the GitHub releases page -->
+    <string name="update_row_label">Updates</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates...</string>
+    <string name="update_up_to_date">Up to date. Tap to check again</string>
+    <string name="update_available_row">Version %1$s is available. Tap to update</string>
+    <string name="update_downloading_row">Downloading update...</string>
+    <string name="update_downloading_row_percent">Downloading update: %1$d%%</string>
+    <string name="update_installing_row">Installing update...</string>
+    <string name="update_failed_row">Update failed. Tap for details</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_body">Zamboni %1$s is ready to install. You have %2$s.</string>
+    <string name="update_install">Update</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_later">Later</string>
+    <string name="update_hide">Hide</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_close">Close</string>
+    <string name="update_downloading_title">Downloading %1$s</string>
+    <string name="update_percent">%1$d%%</string>
+    <string name="update_installing_title">Installing %1$s</string>
+    <string name="update_installing_body">Confirm the update when Android asks. Zamboni closes while it updates; open it again afterwards.</string>
+    <string name="update_failed_title">Update failed</string>
+    <string name="update_error_check">Couldn\'t check for updates.</string>
+    <string name="update_error_download">Couldn\'t download the update.</string>
+    <string name="update_error_install">Android couldn\'t install the update.</string>
+    <string name="update_error_signature">The update is signed with a different key from the installed app, so Android won\'t install it over this one.</string>
+    <string name="update_error_storage">There isn\'t enough storage space.</string>
+    <string name="update_error_invalid">The downloaded file isn\'t a valid app package.</string>
+    <string name="update_error_blocked">Installing apps is blocked on this device.</string>
 </resources>

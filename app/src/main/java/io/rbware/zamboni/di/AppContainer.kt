@@ -40,6 +40,12 @@ import io.rbware.zamboni.notifications.AndroidLiveUpdateHost
 import io.rbware.zamboni.notifications.NotificationChecker
 import io.rbware.zamboni.notifications.NotificationStateStore
 import io.rbware.zamboni.notifications.Notifier
+import io.rbware.zamboni.update.AppUpdater
+import io.rbware.zamboni.update.GitHubReleaseClient
+import io.rbware.zamboni.update.UpdateInstaller
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import okhttp3.MediaType.Companion.toMediaType
@@ -55,6 +61,8 @@ private val Context.userPreferencesDataStore by preferencesDataStore(
 )
 
 private val Context.notificationStateDataStore by preferencesDataStore(name = "notification_state")
+
+private val Context.appUpdateDataStore by preferencesDataStore(name = "app_update")
 
 /**
  * Manual dependency container, created once in [io.rbware.zamboni.ZamboniApplication].
@@ -193,5 +201,15 @@ class AppContainer(context: Context) {
         stateStore = NotificationStateStore(context.notificationStateDataStore),
         notifier = notifier,
         liveUpdates = AndroidLiveUpdateHost(context),
+    )
+
+    /** Updates from the GitHub releases page; off in debug builds (see [AppUpdater]). */
+    val appUpdater = AppUpdater(
+        releases = GitHubReleaseClient(okHttpClient),
+        installer = UpdateInstaller(context, okHttpClient),
+        store = context.appUpdateDataStore,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        currentVersion = BuildConfig.VERSION_NAME,
+        isEnabled = !BuildConfig.DEBUG,
     )
 }

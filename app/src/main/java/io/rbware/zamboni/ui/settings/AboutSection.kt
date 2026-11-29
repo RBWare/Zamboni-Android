@@ -20,10 +20,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +40,12 @@ import androidx.core.net.toUri
 import io.rbware.zamboni.BuildConfig
 import io.rbware.zamboni.R
 import io.rbware.zamboni.ui.components.GroupedListItem
+import io.rbware.zamboni.ui.components.groupedItemShape
 import io.rbware.zamboni.ui.components.groupedItems
+import io.rbware.zamboni.ui.update.rememberAppUpdater
+import io.rbware.zamboni.ui.update.updateStatusText
+import io.rbware.zamboni.update.AppUpdater
+import io.rbware.zamboni.update.UpdateState
 
 /** One About row; tapping it opens [url] when there is one. */
 private data class AboutRow(val label: String, val value: String, val url: String? = null)
@@ -46,6 +54,7 @@ private data class AboutRow(val label: String, val value: String, val url: Strin
 @Composable
 fun AboutSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val updater = rememberAppUpdater()
     val rows = listOf(
         AboutRow(
             stringResource(R.string.settings_version),
@@ -73,6 +82,9 @@ fun AboutSection(modifier: Modifier = Modifier) {
                 )
             }
         }
+        if (updater.isEnabled) {
+            item(key = "updates") { UpdateRow(updater) }
+        }
         groupedItems(rows, key = { it.label }) { row, shape ->
             GroupedListItem(
                 shape = shape,
@@ -91,6 +103,33 @@ fun AboutSection(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Update status; tapping checks again, or opens the update dialog once there is a release. */
+@Composable
+private fun UpdateRow(updater: AppUpdater) {
+    val state by updater.state.collectAsStateWithLifecycle()
+    val busy = state is UpdateState.Checking || state is UpdateState.Downloading || state is UpdateState.Installing
+    GroupedListItem(
+        shape = groupedItemShape(0, 1),
+        overlineContent = { Text(stringResource(R.string.update_row_label)) },
+        headlineContent = { Text(updateStatusText(state)) },
+        trailingContent = if (busy) {
+            { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+        } else {
+            null
+        },
+        modifier = Modifier.clickable {
+            when (state) {
+                is UpdateState.Available, is UpdateState.Downloading, is UpdateState.Installing,
+                is UpdateState.Failed,
+                -> updater.showPrompt()
+                UpdateState.Idle, UpdateState.UpToDate -> updater.checkNow()
+                UpdateState.Checking -> Unit
+            }
+        },
+    )
+    Spacer(Modifier.height(16.dp))
 }
 
 private const val SOURCE_URL = "https://github.com/RBWare/Zamboni-Android"

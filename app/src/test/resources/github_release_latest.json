@@ -1,0 +1,17 @@
+{
+  "html_url": "https://github.com/RBWare/Zamboni-Android/releases/tag/v3.0.1",
+  "tag_name": "v3.0.1",
+  "name": "3.0.1",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-11-26T03:45:32Z",
+  "body": "Fix an ANR with previous NAHL update",
+  "assets": [
+    {
+      "name": "zamboni-3.0.1.apk",
+      "content_type": "application/vnd.android.package-archive",
+      "size": 3962941,
+      "browser_download_url": "https://github.com/RBWare/Zamboni-Android/releases/download/v3.0.1/zamboni-3.0.1.apk"
+    }
+  ]
+}

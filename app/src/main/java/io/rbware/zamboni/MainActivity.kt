@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.rbware.zamboni.ui.ZamboniApp
 import io.rbware.zamboni.ui.onboarding.OnboardingScreen
 import io.rbware.zamboni.ui.theme.ZamboniTheme
+import io.rbware.zamboni.ui.update.UpdatePrompt
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels { MainViewModel.Factory }
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenGameHandled = viewModel::openGameHandled,
                                 onOpenGame = viewModel::openGame,
                             )
+                            UpdatePrompt()
                         }
                     }
                 }
@@ -48,7 +50,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as ZamboniApplication).onAppVisible()
+        val app = application as ZamboniApplication
+        app.onAppVisible()
+        app.container.appUpdater.checkAutomatically()
     }
 
     override fun onNewIntent(intent: Intent) {
