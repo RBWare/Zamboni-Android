@@ -57,7 +57,13 @@ class GamesheetLiveScoreboardClient(
                                 ?.data
                             // Ignore clock-ticks and anything without a scoreboard; wait for a snapshot.
                             if (data?.scoreboard != null && continuation.isActive) {
-                                webSocket.close(NORMAL_CLOSE, null)
+                                // Drop the connection outright rather than close() it: the server
+                                // never answers a close frame, so OkHttp would hold the socket for
+                                // a minute, taking one of the shared client's 64 concurrent call
+                                // slots. A list refresh opens one socket per live game, so after a
+                                // few refreshes new sockets (and API calls) queued, timed out, and
+                                // the games fell back to "In progress" with no clock or score.
+                                webSocket.cancel()
                                 continuation.resume(data)
                             }
                         }
@@ -77,7 +83,6 @@ class GamesheetLiveScoreboardClient(
         private const val ORIGIN = "https://nahl.com"
         private const val LOAD = "scoreboard-load"
         private const val UPDATE = "scoreboard-update"
-        private const val NORMAL_CLOSE = 1000
         private val TIMEOUT: Duration = 6.seconds
     }
 }
