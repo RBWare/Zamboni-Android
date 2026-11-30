@@ -288,6 +288,17 @@ class Notifier(private val context: Context) {
                     builder.setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$line"))
                 }
             }
+            // The details can show a game over before the schedule does, so the last update
+            // before it goes away can be a final one.
+            is GameStatus.Final -> {
+                val text = when (status.decision) {
+                    Decision.REGULATION -> context.getString(R.string.status_final)
+                    Decision.OVERTIME -> context.getString(R.string.status_final_ot)
+                    Decision.SHOOTOUT -> context.getString(R.string.status_final_so)
+                }
+                builder.setContentText(text)
+                builder.setShortCriticalText(text)
+            }
             else -> {
                 val started = game.startTime <= java.time.Instant.now()
                 val time = DateFormat.getTimeFormat(context).format(java.util.Date.from(game.startTime))

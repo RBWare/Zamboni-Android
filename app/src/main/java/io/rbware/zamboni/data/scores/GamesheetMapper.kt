@@ -76,17 +76,20 @@ fun GamesheetUnifiedGameDto.toGame(
 ): Game {
     val restStatus = gamesheetStatus(this)
     val pregame = restStatus is GameStatus.Live && !isUnderway(live, now)
-    // The REST schedule carries no live score or clock; those come from the scoreboard socket,
-    // and only while it still says the game is in progress.
-    val liveNow = live?.takeIf { restStatus is GameStatus.Live && !pregame && it.isInProgress() }
+    // The REST schedule carries no live score or clock; those come from the scoreboard socket.
+    val socket = socketState(live, now)
     val status = when {
         pregame -> GameStatus.Scheduled
-        else -> liveNow?.toLiveStatus(now) ?: restStatus
+        // The REST feed keeps saying "in progress" until the game is made official, but the
+        // socket knows as soon as it ends; without this the game would sit on "In progress"
+        // (or flip with a REST response that is already final) until then.
+        socket != null && socket.isOver() -> socket.toFinalStatus()
+        else -> socket?.toLiveStatus(now) ?: restStatus
     }
-    val showScore = status is GameStatus.Final || liveNow != null || (restStatus is GameStatus.Live && hasLiveData())
+    val showScore = status is GameStatus.Final || socket != null || (restStatus is GameStatus.Live && hasLiveData())
     val upcoming = status !is GameStatus.Final
-    val awayScore = liveNow?.scoreboard?.total?.visitor ?: visitor.goals
-    val homeScore = liveNow?.scoreboard?.total?.home ?: home.goals
+    val awayScore = socket?.scoreboard?.total?.visitor ?: visitor.goals
+    val homeScore = socket?.scoreboard?.total?.home ?: home.goals
     return Game(
         id = nahlGameId(seasonId, gameId),
         league = Leagues.NAHL,
@@ -115,12 +118,14 @@ fun GamesheetUnifiedGameDto.toGameDetails(
     now: Instant = Instant.now(),
 ): GameDetails {
     val game = toGame(seasonId, live, now)
-    val liveNow = live?.takeIf { game.status is GameStatus.Live && it.isInProgress() }
-    if (liveNow != null) {
+    // Includes a game the socket says is over that REST hasn't caught up with: REST's goals
+    // and shots are still empty then.
+    val socket = socketState(live, now)
+    if (socket != null) {
         return GameDetails(
             game = game,
-            goals = liveNow.liveGoals(),
-            teamStats = liveNow.liveTeamStats(),
+            goals = socket.liveGoals(),
+            teamStats = socket.liveTeamStats(),
             suggestedRefresh = suggestedRefresh,
         )
     }
@@ -147,8 +152,18 @@ private fun GamesheetUnifiedGameDto.hasLiveData(): Boolean =
  * shows a clock, a goal or a shot, or failing that once the listed start time has passed (the
  * fallback when the socket can't be reached).
  */
+/**
+ * [live] when it should stand in for the REST data: REST lists the game as in progress, the
+ * game has begun, and the socket says it's either still being played or over.
+ */
+private fun GamesheetUnifiedGameDto.socketState(live: GamesheetScoreboardData?, now: Instant): GamesheetScoreboardData? =
+    live?.takeIf {
+        gamesheetStatus(this) is GameStatus.Live && isUnderway(it, now) && (it.isInProgress() || it.isOver())
+    }
+
 private fun GamesheetUnifiedGameDto.isUnderway(live: GamesheetScoreboardData?, now: Instant): Boolean {
     if (hasLiveData()) return true
+    if (live != null && live.isOver()) return true
     if (live != null && live.isInProgress() && live.hasStarted()) return true
     return !now.isBefore(Instant.parse(timeStampZulu))
 }
@@ -186,7 +201,30 @@ internal fun gamesheetStatus(game: GamesheetUnifiedGameDto): GameStatus = when (
 /* ---- Live scoreboard socket ([GamesheetScoreboardData]) ---- */
 
 private fun GamesheetScoreboardData.isInProgress(): Boolean =
-    status?.equals("in progress", ignoreCase = true) == true
+    status?.equals("in progress", ignoreCase = true) == true && !isOver()
+
+/**
+ * The game is over: "unofficial" (ended, not yet confirmed) or "final". The clock can reach
+ * "FINAL" a moment before the status changes, so that counts too.
+ */
+internal fun GamesheetScoreboardData.isOver(): Boolean =
+    status?.lowercase()?.trim() in OVER_STATUSES ||
+        clock?.period?.trim()?.equals("FINAL", ignoreCase = true) == true
+
+private val OVER_STATUSES = setOf("unofficial", "final")
+
+/** How the game ended, from the socket: a shootout, a goal in overtime, or neither. */
+private fun GamesheetScoreboardData.toFinalStatus(): GameStatus.Final {
+    val overtimeGoal = (homeGoalDetails + visitorGoalDetails)
+        .any { (livePeriodNumber(it.period) ?: 0) > REGULATION_PERIODS }
+    return GameStatus.Final(
+        when {
+            hasShootout -> Decision.SHOOTOUT
+            overtimeGoal -> Decision.OVERTIME
+            else -> Decision.REGULATION
+        },
+    )
+}
 
 /**
  * The live status: period, clock and whether it's running, so the UI can count it down from

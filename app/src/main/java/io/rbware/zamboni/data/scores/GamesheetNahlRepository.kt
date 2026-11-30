@@ -10,6 +10,7 @@ import io.rbware.zamboni.data.remote.GamesheetApi
 import io.rbware.zamboni.data.remote.GamesheetLiveScoreboardClient
 import io.rbware.zamboni.data.remote.GamesheetScoreboardData
 import io.rbware.zamboni.data.remote.GamesheetSeasonDto
+import io.rbware.zamboni.data.remote.GamesheetUnifiedGameDto
 import io.rbware.zamboni.data.teams.TeamRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -48,6 +49,21 @@ class GamesheetNahlRepository(
     private var seasons: Cached<List<GamesheetSeasonDto>>? = null
     private var teams: Cached<List<Team>>? = null
 
+    /**
+     * Games seen to be over, by Gamesheet game ID. Around the end of a game the sources
+     * disagree from one request to the next: one REST response says final while the next still
+     * says in progress, and the socket may be slow to answer. Without this the game would flip
+     * between "Final" and "In progress" (and Live Updates would treat it as not yet started).
+     */
+    private val ended = mutableMapOf<Long, Ended>()
+
+    /** What showed a game was over: a final REST listing, an over socket snapshot, or both. */
+    private class Ended(
+        val rest: GamesheetUnifiedGameDto? = null,
+        val scoreboard: GamesheetScoreboardData? = null,
+        val at: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow(),
+    )
+
     /** Cached data is only reused with the key it was fetched with. */
     private class Cached<T>(
         val value: T,
@@ -66,7 +82,7 @@ class GamesheetNahlRepository(
                 api.getUnifiedSchedule(key, season.id, start = date.toString(), end = date.plusDays(1).toString())
                     .data.orEmpty().map { season.id to it }
             }
-        }.awaitAll().flatten()
+        }.awaitAll().flatten().map { (seasonId, dto) -> seasonId to settled(dto) }
         val live = fetchLive(dtos.filter { gamesheetStatus(it.second) is GameStatus.Live }.map { it.second.gameId })
         val games = dtos.map { (seasonId, dto) -> dto.toGame(seasonId, live[dto.gameId]) }.sortedBy { it.startTime }
         Schedule(date = date, games = games, suggestedRefresh = refreshFor(games.any { it.status is GameStatus.Live }))
@@ -77,19 +93,54 @@ class GamesheetNahlRepository(
         val (seasonId, apiGameId) = parseNahlGameId(gameId) ?: throw GameNotFoundException(gameId)
         val game = api.getUnifiedSchedule(key, seasonId, gameId = apiGameId).data
             ?.firstOrNull { it.gameId == apiGameId }
+            ?.let { settled(it) }
             ?: throw GameNotFoundException(gameId)
         val live = gamesheetStatus(game) is GameStatus.Live
-        val liveData = if (live) liveScoreboard?.fetch(apiGameId) else null
-        return game.toGameDetails(seasonId, refreshFor(live), liveData)
+        val liveData = if (live) scoreboard(apiGameId) else null
+        val details = game.toGameDetails(seasonId, refreshFor(live), liveData)
+        // Once the socket says it's over there's nothing left to follow closely.
+        return if (details.game.status is GameStatus.Final) details.copy(suggestedRefresh = IDLE_REFRESH) else details
     }
 
     /** The live scoreboard for each in-progress [gameIds], keyed by game ID. Best-effort. */
     private suspend fun fetchLive(gameIds: List<Long>): Map<Long, GamesheetScoreboardData> = coroutineScope {
-        val client = liveScoreboard ?: return@coroutineScope emptyMap()
-        gameIds.map { id -> async { client.fetch(id)?.let { id to it } } }
+        gameIds.map { id -> async { scoreboard(id)?.let { id to it } } }
             .awaitAll()
             .filterNotNull()
             .toMap()
+    }
+
+    /**
+     * [dto], or the final listing seen earlier if [dto] still says the game is in progress.
+     * A final listing is remembered for next time.
+     */
+    private suspend fun settled(dto: GamesheetUnifiedGameDto): GamesheetUnifiedGameDto = mutex.withLock {
+        when (gamesheetStatus(dto)) {
+            is GameStatus.Final -> {
+                remember(dto.gameId) { Ended(rest = dto, scoreboard = it?.scoreboard) }
+                dto
+            }
+            is GameStatus.Live -> ended[dto.gameId]?.rest ?: dto
+            else -> dto
+        }
+    }
+
+    /**
+     * The socket's scoreboard for [gameId], or the one that showed it over if one has. A game
+     * that has ended isn't fetched again, so it can't fall back to "In progress" when the
+     * socket is slow or still sending its last in-progress snapshot.
+     */
+    private suspend fun scoreboard(gameId: Long): GamesheetScoreboardData? {
+        mutex.withLock { ended[gameId]?.scoreboard?.let { return it } }
+        val data = liveScoreboard?.fetch(gameId) ?: return null
+        if (data.isOver()) mutex.withLock { remember(gameId) { Ended(rest = it?.rest, scoreboard = data) } }
+        return data
+    }
+
+    /** Records [gameId] as ended and drops entries old enough not to matter. Hold [mutex]. */
+    private inline fun remember(gameId: Long, entry: (Ended?) -> Ended) {
+        ended[gameId] = entry(ended[gameId])
+        ended.values.removeAll { it.at.elapsedNow() > ENDED_MAX_AGE }
     }
 
     /** Teams in the current regular season, sorted by name. Empty without a key. */
@@ -134,5 +185,6 @@ class GamesheetNahlRepository(
         private val IDLE_REFRESH = 120.seconds
         private val SEASONS_MAX_AGE = 12.hours
         private val TEAMS_MAX_AGE = 12.hours
+        private val ENDED_MAX_AGE = 12.hours
     }
 }

@@ -150,6 +150,50 @@ class GamesheetMapperTest {
         assertEquals("14:07", (status as GameStatus.Live).clock)
     }
 
+    /**
+     * After the horn the REST feed still says in progress (with zeros) until the game is made
+     * official, while the socket says "unofficial". The game is final from then on, with the
+     * socket's score and goals.
+     */
+    @Test
+    fun endedScoreboard_isFinalWhileRestSaysInProgress() {
+        val now = Instant.parse("2026-11-26T04:00:00Z")
+        val dto = day("gamesheet_unified_live.json").first { it.gameId == 2908880L }
+        assertEquals("in_progress", dto.status)
+        val ended = liveScoreboard("gamesheet_scoreboard_live.json").copy(status = "unofficial")
+
+        val game = dto.toGame(season, ended, now)
+        assertEquals(GameStatus.Final(Decision.REGULATION), game.status)
+        assertEquals(0, game.awayScore)
+        assertEquals(1, game.homeScore)
+
+        val details = dto.toGameDetails(season, 30.seconds, ended, now)
+        assertEquals(GameStatus.Final(Decision.REGULATION), details.game.status)
+        assertEquals(1, details.goals.size)
+        assertTrue(details.teamStats.isNotEmpty())
+    }
+
+    @Test
+    fun endedScoreboard_finalClockCountsAsOver() {
+        // The clock can read FINAL (0:00) a moment before the status leaves "in progress".
+        val live = liveScoreboard("gamesheet_scoreboard_live.json")
+        val atHorn = live.copy(clock = live.clock?.copy(period = "FINAL"))
+        val game = day("gamesheet_unified_live.json").first { it.gameId == 2908880L }
+            .toGame(season, atHorn, Instant.parse("2026-11-26T04:00:00Z"))
+        assertTrue(game.status is GameStatus.Final)
+    }
+
+    @Test
+    fun endedScoreboard_shootoutAndOvertimeDecisions() {
+        val dto = day("gamesheet_unified_live.json").first { it.gameId == 2908880L }
+        val now = Instant.parse("2026-11-26T04:00:00Z")
+        val live = liveScoreboard("gamesheet_scoreboard_live.json").copy(status = "final")
+        val so = live.copy(hasShootout = true)
+        assertEquals(GameStatus.Final(Decision.SHOOTOUT), dto.toGame(season, so, now).status)
+        val ot = live.copy(homeGoalDetails = live.homeGoalDetails.map { it.copy(period = "P4") })
+        assertEquals(GameStatus.Final(Decision.OVERTIME), dto.toGame(season, ot, now).status)
+    }
+
     @Test
     fun liveScoreboard_detailsHaveGoalsAndShots() {
         val live = liveScoreboard("gamesheet_scoreboard_live.json")
