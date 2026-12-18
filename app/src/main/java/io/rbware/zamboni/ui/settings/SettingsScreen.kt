@@ -94,6 +94,7 @@ enum class SettingsSection(@param:StringRes val title: Int, val icon: ImageVecto
     NEWS_SOURCES(R.string.settings_news_sources, Icons.Outlined.Newspaper),
     SOCIAL_SOURCES(R.string.settings_social_sources, Icons.Outlined.Forum),
     AHL_KEY(R.string.settings_ahl, Icons.Outlined.Key),
+    ECHL_KEY(R.string.settings_echl, Icons.Outlined.Key),
     SPHL_KEY(R.string.settings_sphl, Icons.Outlined.Key),
     GAMESHEET(R.string.settings_gamesheet, Icons.Outlined.Key),
     ABOUT(R.string.settings_about, Icons.Outlined.Info),
@@ -226,6 +227,12 @@ fun SettingsScreen(
                             onSave = viewModel::saveAhlKey,
                             onClear = viewModel::clearAhlKey,
                         )
+                        SettingsSection.ECHL_KEY -> ApiKeySection(
+                            state = state.echlKey,
+                            texts = ApiKeyTexts.Echl,
+                            onSave = viewModel::saveEchlKey,
+                            onClear = viewModel::clearEchlKey,
+                        )
                         SettingsSection.SPHL_KEY -> ApiKeySection(
                             state = state.sphlKey,
                             texts = ApiKeyTexts.Sphl,
@@ -291,6 +298,7 @@ private fun SettingsList(
             state.socialSources?.count { prefs.isSocialSourceEnabled(it) } ?: 0,
         )
         SettingsSection.AHL_KEY -> apiKeySummary(state.ahlKey, ApiKeyTexts.Ahl)
+        SettingsSection.ECHL_KEY -> apiKeySummary(state.echlKey, ApiKeyTexts.Echl)
         SettingsSection.SPHL_KEY -> apiKeySummary(state.sphlKey, ApiKeyTexts.Sphl)
         SettingsSection.GAMESHEET -> apiKeySummary(state.gamesheet, ApiKeyTexts.Gamesheet)
         SettingsSection.ABOUT -> stringResource(R.string.settings_about_summary, BuildConfig.VERSION_NAME)
@@ -357,6 +365,7 @@ private fun SettingsList(
             // Each data source's key only matters while its league is on.
             val dataSections = buildList {
                 if (Leagues.AHL.id in prefs.enabledLeagueIds) add(SettingsSection.AHL_KEY)
+                if (Leagues.ECHL.id in prefs.enabledLeagueIds) add(SettingsSection.ECHL_KEY)
                 if (Leagues.SPHL.id in prefs.enabledLeagueIds) add(SettingsSection.SPHL_KEY)
                 if (Leagues.NAHL.id in prefs.enabledLeagueIds) add(SettingsSection.GAMESHEET)
             }

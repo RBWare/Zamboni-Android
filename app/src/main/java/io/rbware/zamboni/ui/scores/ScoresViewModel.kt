@@ -95,7 +95,7 @@ class ScoresViewModel(
      * can add or remove a league).
      */
     private val keyChanges = userPreferencesRepository.userPreferences
-        .map { listOf(it.enabledLeagueIds, it.gamesheetApiKey, it.ahlApiKey, it.sphlApiKey) }
+        .map { listOf(it.enabledLeagueIds, it.gamesheetApiKey, it.ahlApiKey, it.echlApiKey, it.sphlApiKey) }
         .distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)

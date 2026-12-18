@@ -46,6 +46,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 ),
                 gamesheetApiKey = prefs[Keys.GAMESHEET_API_KEY]?.takeIf { it.isNotBlank() },
                 ahlApiKey = prefs[Keys.AHL_API_KEY]?.takeIf { it.isNotBlank() },
+                echlApiKey = prefs[Keys.ECHL_API_KEY]?.takeIf { it.isNotBlank() },
                 sphlApiKey = prefs[Keys.SPHL_API_KEY]?.takeIf { it.isNotBlank() },
             )
         }
@@ -157,6 +158,9 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
     /** Saves the user's HockeyTech key for the AHL; null or blank removes it (falling back to the built-in key). */
     suspend fun setAhlApiKey(key: String?) = setKey(Keys.AHL_API_KEY, key)
 
+    /** Saves the user's HockeyTech key for the ECHL; null or blank removes it (falling back to the built-in key). */
+    suspend fun setEchlApiKey(key: String?) = setKey(Keys.ECHL_API_KEY, key)
+
     /** Saves the user's HockeyTech key for the SPHL; null or blank removes it (falling back to the built-in key). */
     suspend fun setSphlApiKey(key: String?) = setKey(Keys.SPHL_API_KEY, key)
 
@@ -189,6 +193,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val SCORES_FAVORITES_ONLY = booleanPreferencesKey("scores_favorites_only")
         val GAMESHEET_API_KEY = stringPreferencesKey("gamesheet_api_key")
         val AHL_API_KEY = stringPreferencesKey("ahl_api_key")
+        val ECHL_API_KEY = stringPreferencesKey("echl_api_key")
         val SPHL_API_KEY = stringPreferencesKey("sphl_api_key")
     }
 }

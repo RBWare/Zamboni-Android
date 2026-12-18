@@ -83,6 +83,7 @@ data class ApiKeyTexts(
         )
 
         val Ahl = hockeyTech("AHL", "theahl.com")
+        val Echl = hockeyTech("ECHL", "echl.com")
         val Sphl = hockeyTech("SPHL", "thesphl.com")
     }
 }

@@ -30,6 +30,7 @@ data class UserPreferences(
     val gamesheetApiKey: String? = null,
     /** HockeyTech keys entered in Settings, or null to use each league website's public one. */
     val ahlApiKey: String? = null,
+    val echlApiKey: String? = null,
     val sphlApiKey: String? = null,
 )
 

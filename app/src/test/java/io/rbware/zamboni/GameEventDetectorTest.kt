@@ -3,6 +3,7 @@ package io.rbware.zamboni
 import io.rbware.zamboni.data.model.Game
 import io.rbware.zamboni.data.model.GameStatus
 import io.rbware.zamboni.data.model.League
+import io.rbware.zamboni.data.model.LeagueCategory
 import io.rbware.zamboni.data.model.Team
 import io.rbware.zamboni.data.model.TeamSide
 import io.rbware.zamboni.notifications.GameEvent
@@ -19,7 +20,7 @@ import java.time.Duration
 import java.time.Instant
 
 class GameEventDetectorTest {
-    private val nhl = League("nhl", "NHL", "National Hockey League")
+    private val nhl = League("nhl", "NHL", "National Hockey League", LeagueCategory.PROFESSIONAL)
     private val start = Instant.parse("2026-11-15T00:00:00Z")
     private val live = GameStatus.Live(period = 1, clock = "15:00")
 

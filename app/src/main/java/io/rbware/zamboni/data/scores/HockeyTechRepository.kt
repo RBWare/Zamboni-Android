@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Scores, game details and teams for one HockeyTech [league] (AHL, SPHL) from its feed (see
+ * Scores, game details and teams for one HockeyTech [league] (AHL, ECHL, SPHL) from its feed (see
  * [HockeyTechApi]).
  *
  * Days around today come from the scores bar, which is small and has live status. Other days

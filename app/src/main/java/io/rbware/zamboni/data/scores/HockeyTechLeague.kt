@@ -11,7 +11,7 @@ import java.util.Locale
  * @param clientCode the feed's name for the league, also used in its logo URLs.
  * @param publicKey the key the league's own website sends to every visitor; users can enter
  *   another in Settings.
- * @param shootoutLossesInRecord records as W-L-OTL-SOL (AHL); otherwise W-L-OTL, with shootout
+ * @param shootoutLossesInRecord records as W-L-OTL-SOL (AHL, ECHL); otherwise W-L-OTL, with shootout
  *   losses counted as overtime losses (SPHL).
  */
 data class HockeyTechLeague(
@@ -44,6 +44,13 @@ data class HockeyTechLeague(
             league = Leagues.AHL,
             clientCode = "ahl",
             publicKey = "50c2cd9b5e18e390", // From theahl.com.
+            shootoutLossesInRecord = true,
+        )
+
+        val ECHL = HockeyTechLeague(
+            league = Leagues.ECHL,
+            clientCode = "echl",
+            publicKey = "2c2b89ea7345cae8", // From echl.com.
             shootoutLossesInRecord = true,
         )
 

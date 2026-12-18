@@ -31,7 +31,7 @@ import java.util.Locale
 import kotlin.time.Duration
 
 /*
- * Converts HockeyTech feed responses into app models for one HockeyTechLeague (AHL, SPHL).
+ * Converts HockeyTech feed responses into app models for one HockeyTechLeague (AHL, ECHL, SPHL).
  */
 
 /**
@@ -128,7 +128,7 @@ fun HockeyTechScheduleGameDto.toGame(league: HockeyTechLeague, logos: Map<String
     )
 }
 
-/** "W-L-OTL-SOL" (AHL) or "W-L-OTL" with shootout losses counted as overtime losses (SPHL). */
+/** "W-L-OTL-SOL" (AHL, ECHL) or "W-L-OTL" with shootout losses counted as overtime losses (SPHL). */
 internal fun HockeyTechLeague.record(wins: String?, losses: String?, otLosses: String?, soLosses: String?): String? {
     val (w, l, otl, sol) = listOf(wins, losses, otLosses, soLosses).map { it?.toIntOrNull() ?: return null }
     return if (shootoutLossesInRecord) "$w-$l-$otl-$sol" else "$w-$l-${otl + sol}"

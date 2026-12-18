@@ -6,9 +6,9 @@ import retrofit2.http.GET
 import retrofit2.http.Query
 
 /**
- * HockeyTech's LeagueStat feed (lscluster.hockeytech.com), the data behind theahl.com's and
- * thesphl.com's scores and game centers. Every request needs a key and a league's client code
- * ("ahl", "sphl"; see HockeyTechLeague); the key is passed per call because the user can change
+ * HockeyTech's LeagueStat feed (lscluster.hockeytech.com), the data behind theahl.com's,
+ * echl.com's and thesphl.com's scores and game centers. Every request needs a key and a league's client code
+ * ("ahl", "echl", "sphl"; see HockeyTechLeague); the key is passed per call because the user can change
  * it in Settings.
  *
  * Responses are returned raw because the feed doesn't always send JSON: a wrong key gets HTTP

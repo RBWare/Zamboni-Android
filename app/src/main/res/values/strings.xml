@@ -78,6 +78,7 @@
     <string name="watch_radio_open">Open %1$s radio in the browser</string>
     <string name="watch_radio_failed">Couldn\'t play the stream. It may not be on the air yet.</string>
     <string name="game_no_goals">No goals yet</string>
+    <string name="game_goals_unavailable">Goal details aren\'t available for this game.</string>
     <string name="game_period_header">%1$s Period</string>
     <string name="game_period_overtime">Overtime</string>
     <string name="game_load_failed">Couldn\'t load game details</string>
@@ -167,6 +168,7 @@
     <string name="gamesheet_check_failed">Couldn\'t reach Gamesheet to check the key. It was saved anyway.</string>
     <string name="gamesheet_remove_hint">Removing your key switches back to the built-in key, if this build has one.</string>
     <string name="settings_ahl">AHL data (HockeyTech)</string>
+    <string name="settings_echl">ECHL data (HockeyTech)</string>
     <string name="settings_sphl">SPHL data (HockeyTech)</string>
     <string name="hockeytech_status_built_in">Using the %1$s website\'s public key</string>
     <string name="hockeytech_status_none">No key: %1$s scores are off</string>
@@ -198,6 +200,9 @@
     <string name="leagues_hint">At least one league stays on. More leagues are on the way.</string>
     <string name="leagues_needs_gamesheet_key">Needs a Gamesheet API key: add one in Settings under NAHL data</string>
     <string name="settings_leagues">Leagues</string>
+    <string name="league_category_professional">Professional</string>
+    <string name="league_category_semi_professional">Semi-professional</string>
+    <string name="league_category_junior">Juniors</string>
     <string name="onboarding_teams_title">Pick your favorite teams</string>
     <string name="onboarding_teams_body">Choose at least one. You can change this later in Settings.</string>
     <string name="onboarding_notifications_title">Stay in the loop</string>

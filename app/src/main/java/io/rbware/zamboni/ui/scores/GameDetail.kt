@@ -337,7 +337,10 @@ private fun ScoringSection(details: GameDetails, game: Game) {
     SectionTitle(stringResource(R.string.game_section_scoring))
     if (details.goals.isEmpty()) {
         Text(
-            stringResource(R.string.game_no_goals),
+            stringResource(
+                // Some leagues (LNAH) only give the score.
+                if ((game.awayScore ?: 0) + (game.homeScore ?: 0) > 0) R.string.game_goals_unavailable else R.string.game_no_goals,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

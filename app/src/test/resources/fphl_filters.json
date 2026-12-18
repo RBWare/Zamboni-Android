@@ -1,0 +1,132 @@
+{
+ "season": {
+  "selected_id": 10958,
+  "options": [
+   {
+    "id": 10958,
+    "name": "FPHL 2026-2027",
+    "type": "League Play"
+   },
+   {
+    "id": 9071,
+    "name": "FPHL 2025-2026",
+    "type": "League Play"
+   },
+   {
+    "id": 7421,
+    "name": "FPHL 2024-2025",
+    "type": "League Play"
+   },
+   {
+    "id": 5682,
+    "name": "FPHL 2023-2024",
+    "type": "League Play"
+   },
+   {
+    "id": 4430,
+    "name": "FPHL 2022/2023",
+    "type": "League Play"
+   },
+   {
+    "id": 3317,
+    "name": "FPHL 2021/2022",
+    "type": "League Play"
+   },
+   {
+    "id": 2512,
+    "name": "FPHL 2020/2021",
+    "type": "League Play"
+   },
+   {
+    "id": 1828,
+    "name": "FPHL 2019/2020",
+    "type": "League Play"
+   },
+   {
+    "id": 1270,
+    "name": "FPHL 2018/2019",
+    "type": "League Play"
+   },
+   {
+    "id": 746,
+    "name": "FHL 2017/2018",
+    "type": "League Play"
+   },
+   {
+    "id": 723,
+    "name": "FHL Playoffs 2017",
+    "type": "League Play"
+   },
+   {
+    "id": 473,
+    "name": "FHL 2016/2017",
+    "type": "League Play"
+   },
+   {
+    "id": 505,
+    "name": "FHL Exhibition 2016",
+    "type": "League Play"
+   },
+   {
+    "id": 487,
+    "name": "FHL Playoffs 2016",
+    "type": "League Play"
+   },
+   {
+    "id": 486,
+    "name": "FHL 2015/2016",
+    "type": "League Play"
+   },
+   {
+    "id": 485,
+    "name": "FHL Playoffs 2015",
+    "type": "League Play"
+   },
+   {
+    "id": 484,
+    "name": "FHL 2014/2015",
+    "type": "League Play"
+   },
+   {
+    "id": 483,
+    "name": "FHL Playoffs 2014",
+    "type": "League Play"
+   },
+   {
+    "id": 493,
+    "name": "FHL 2013/2014",
+    "type": "League Play"
+   },
+   {
+    "id": 492,
+    "name": "FHL Playoffs 2013",
+    "type": "League Play"
+   },
+   {
+    "id": 491,
+    "name": "FHL 2012/2013",
+    "type": "League Play"
+   },
+   {
+    "id": 490,
+    "name": "FHL Playoffs 2012",
+    "type": "League Play"
+   },
+   {
+    "id": 489,
+    "name": "FHL 2011/2012",
+    "type": "League Play"
+   },
+   {
+    "id": 481,
+    "name": "FHL Playoffs 2011",
+    "type": "League Play"
+   },
+   {
+    "id": 488,
+    "name": "FHL 2010/2011",
+    "type": "League Play"
+   }
+  ]
+ }
+}

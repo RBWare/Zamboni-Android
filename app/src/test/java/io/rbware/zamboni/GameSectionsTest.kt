@@ -3,6 +3,7 @@ package io.rbware.zamboni
 import io.rbware.zamboni.data.model.Game
 import io.rbware.zamboni.data.model.GameStatus
 import io.rbware.zamboni.data.model.League
+import io.rbware.zamboni.data.model.LeagueCategory
 import io.rbware.zamboni.data.model.Team
 import io.rbware.zamboni.data.preferences.ScoresFilter
 import io.rbware.zamboni.ui.scores.GameSection
@@ -13,8 +14,8 @@ import org.junit.Test
 import java.time.Instant
 
 class GameSectionsTest {
-    private val nhl = League("nhl", "NHL", "National Hockey League")
-    private val ahl = League("ahl", "AHL", "American Hockey League")
+    private val nhl = League("nhl", "NHL", "National Hockey League", LeagueCategory.PROFESSIONAL)
+    private val ahl = League("ahl", "AHL", "American Hockey League", LeagueCategory.PROFESSIONAL)
     private val leagues = listOf(nhl, ahl)
 
     private fun team(id: String, league: League) = Team(id, id, id.uppercase(), league)

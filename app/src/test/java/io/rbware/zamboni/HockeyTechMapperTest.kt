@@ -246,4 +246,27 @@ class HockeyTechMapperTest {
         assertEquals("https://assets.leaguestat.com/sphl/logos/2.jpg", details.game.home.logo?.light)
         assertEquals(emptyList<Any>(), details.radio)
     }
+
+    /** Real ECHL responses, December 2026. */
+    @Test
+    fun echl_scorebarAndSummary() {
+        val echl = HockeyTechLeague.ECHL
+        val games = checkNotNull(siteKit("echl_scorebar.json").scorebar).associateBy { it.id }
+        val final = games.getValue("25848").toGame(echl)
+        assertEquals("echl-25848", final.id)
+        assertEquals(Leagues.ECHL, final.league)
+        assertEquals(GameStatus.Final(Decision.SHOOTOUT), final.status)
+        assertEquals("echl-orl", final.home.id)
+        assertEquals(Instant.parse("2026-12-18T00:00:00Z"), final.startTime)
+        val upcoming = games.getValue("25854").toGame(echl)
+        assertEquals(GameStatus.Scheduled, upcoming.status)
+        assertTrue(upcoming.homeRecord!!.matches(Regex("""\d+-\d+-\d+-\d+""")))
+
+        val details = load<HockeyTechGameSummaryDto>("echl_summary_shootout.json").toGameDetails(echl, clock = null, suggestedRefresh = null)
+        assertEquals("echl-25848", details.game.id)
+        assertEquals(GameStatus.Final(Decision.SHOOTOUT), details.game.status)
+        assertEquals(1, details.game.awayScore)
+        assertEquals(2, details.game.homeScore)
+        assertEquals(2, details.goals.size)
+    }
 }

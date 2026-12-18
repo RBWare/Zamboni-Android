@@ -13,19 +13,25 @@ import io.rbware.zamboni.data.preferences.AhlTeamIdMigration
 import io.rbware.zamboni.data.preferences.EnabledLeaguesMigration
 import io.rbware.zamboni.data.preferences.LegacyPreferencesMigration
 import io.rbware.zamboni.data.preferences.UserPreferencesRepository
+import io.rbware.zamboni.data.remote.DigitalShiftApi
 import io.rbware.zamboni.data.remote.GamesheetApi
 import io.rbware.zamboni.data.remote.GamesheetLiveScoreboardClient
 import io.rbware.zamboni.data.remote.HockeyNerdApi
 import io.rbware.zamboni.data.remote.HockeyTechApi
 import io.rbware.zamboni.data.remote.NhlApi
+import io.rbware.zamboni.data.remote.PublicationSportsApi
 import io.rbware.zamboni.data.scores.FallbackScoresRepository
 import io.rbware.zamboni.data.scores.ApiKeyProvider
+import io.rbware.zamboni.data.scores.DigitalShiftLeague
+import io.rbware.zamboni.data.scores.DigitalShiftRepository
 import io.rbware.zamboni.data.scores.GamesheetNahlRepository
 import io.rbware.zamboni.data.scores.HockeyNerdScoresRepository
 import io.rbware.zamboni.data.scores.HockeyTechLeague
 import io.rbware.zamboni.data.scores.HockeyTechRepository
+import io.rbware.zamboni.data.scores.LnahRepository
 import io.rbware.zamboni.data.scores.MultiLeagueScoresRepository
 import io.rbware.zamboni.data.scores.apiGameIdOrNull
+import io.rbware.zamboni.data.scores.isLnahGameId
 import io.rbware.zamboni.data.scores.isNahlGameId
 import io.rbware.zamboni.data.scores.NhlScoresRepository
 import io.rbware.zamboni.data.scores.ScoresRepository
@@ -128,12 +134,17 @@ class AppContainer(context: Context) {
         .create()
 
     /**
-     * The HockeyTech keys for AHL and SPHL data: the one entered in Settings, else the public
+     * The HockeyTech keys for AHL, ECHL and SPHL data: the one entered in Settings, else the public
      * key the league's own website uses.
      */
     val ahlKeyProvider = ApiKeyProvider(
         userPreferencesRepository.userPreferences.map { it.ahlApiKey },
         HockeyTechLeague.AHL.publicKey,
+    )
+
+    val echlKeyProvider = ApiKeyProvider(
+        userPreferencesRepository.userPreferences.map { it.echlApiKey },
+        HockeyTechLeague.ECHL.publicKey,
     )
 
     val sphlKeyProvider = ApiKeyProvider(
@@ -143,18 +154,48 @@ class AppContainer(context: Context) {
 
     val ahlRepository = HockeyTechRepository(HockeyTechLeague.AHL, hockeyTechApi, ahlKeyProvider::current)
 
+    val echlRepository = HockeyTechRepository(HockeyTechLeague.ECHL, hockeyTechApi, echlKeyProvider::current)
+
     val sphlRepository = HockeyTechRepository(HockeyTechLeague.SPHL, hockeyTechApi, sphlKeyProvider::current)
+
+    private val fphlRepository = DigitalShiftRepository(
+        league = DigitalShiftLeague.FPHL,
+        api = Retrofit.Builder()
+            .baseUrl(DigitalShiftApi.BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(DigitalShiftApi.json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(),
+    )
+
+    private val lnahRepository = LnahRepository(
+        Retrofit.Builder()
+            .baseUrl(PublicationSportsApi.LNAH_BASE_URL)
+            .client(okHttpClient)
+            .build()
+            .create(),
+    )
 
     /** Static NHL teams. The NHL scores sources use it to fill in full team names. */
     private val placeholderTeamRepository = PlaceholderTeamRepository()
 
     // TODO: replace the NHL placeholder list with an API once specified.
-    val teamRepository: TeamRepository =
-        CombinedTeamRepository(listOf(placeholderTeamRepository, ahlRepository, sphlRepository, nahlRepository))
+    val teamRepository: TeamRepository = CombinedTeamRepository(
+        listOf(
+            placeholderTeamRepository,
+            ahlRepository,
+            echlRepository,
+            sphlRepository,
+            fphlRepository,
+            lnahRepository,
+            nahlRepository,
+        ),
+    )
 
     /**
-     * NHL from the NHL API (hockeynerd.com as a fallback if it fails), the AHL and SPHL from
-     * HockeyTech and the NAHL from Gamesheet. If one league fails to load, the others are still shown.
+     * NHL from the NHL API (hockeynerd.com as a fallback if it fails), the AHL, ECHL
+     * and SPHL from HockeyTech, the FPHL from DigitalShift, the LNAH from its website and the
+     * NAHL from Gamesheet. If one league fails to load, the others are still shown.
      */
     val scoresRepository: ScoresRepository = MultiLeagueScoresRepository(
         sources = listOfNotNull(
@@ -167,7 +208,10 @@ class AppContainer(context: Context) {
                 ownsGameId = { apiGameIdOrNull(it) != null },
             ),
             MultiLeagueScoresRepository.Source(Leagues.AHL.id, ahlRepository, HockeyTechLeague.AHL::ownsGameId),
+            MultiLeagueScoresRepository.Source(Leagues.ECHL.id, echlRepository, HockeyTechLeague.ECHL::ownsGameId),
             MultiLeagueScoresRepository.Source(Leagues.SPHL.id, sphlRepository, HockeyTechLeague.SPHL::ownsGameId),
+            MultiLeagueScoresRepository.Source(Leagues.FPHL.id, fphlRepository, DigitalShiftLeague.FPHL::ownsGameId),
+            MultiLeagueScoresRepository.Source(Leagues.LNAH.id, lnahRepository, ::isLnahGameId),
             // Shows nothing (and no NAHL filter chip) while there is no Gamesheet key.
             MultiLeagueScoresRepository.Source(Leagues.NAHL.id, nahlRepository, ::isNahlGameId),
         ),

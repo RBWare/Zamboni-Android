@@ -1,15 +1,16 @@
 # Zamboni
 
 Material 3 Android app (`io.rbware.zamboni`) built with Jetpack Compose, with adaptive layouts for phones, foldables and tablets.
-Version 2.3.0. Scores for the NHL, AHL, SPHL and NAHL, hockey news from several feeds, a Social feed of
+Version 3.2.0. Scores for the NHL, AHL, ECHL, SPHL, FPHL, LNAH and NAHL, hockey news from several feeds, a Social feed of
 Mastodon accounts and YouTube channels, game and news alerts, Live Updates and team radio for
 your favorite teams.
 
 ## Features
 - **Leagues**: follow only the leagues you care about (NHL by default), chosen in onboarding
   before favorite teams and changed any time in Settings. Turned-off leagues disappear from
-  scores, teams, alerts and Live Updates; at least one stays on.
-- **Scores**: NHL, AHL, SPHL and NAHL games by day, with favorites first and league filters. Live game
+  scores, teams, alerts and Live Updates; at least one stays on. They are listed by level:
+  professional (NHL, AHL, ECHL, SPHL, FPHL), semi-professional (LNAH) and juniors (NAHL).
+- **Scores**: games from every league you follow by day, with favorites first and league filters. Live game
   clocks count down every second between updates.
 - **Game details**: scoring by period, team stats, and "Where to watch": national and local
   TV and streaming broadcasts, and each team's radio broadcast to listen to in the app.
@@ -117,7 +118,8 @@ Also: `docs/screenshots/` (README images).
 ## Adding a league
 1. Add it to `Leagues.all` in `data/leagues/Leagues.kt`. The ID is saved in user preferences:
    keep it unique and never change it. It then appears in the league picker (onboarding and
-   Settings) and the Scores filter.
+   Settings), under its `LeagueCategory`, and the Scores filter. A new category is one more
+   `LeagueCategory` entry with a string for its heading.
 2. Write a `ScoresRepository` for it (and a `TeamRepository` for its favorites list), with
    game and team IDs that start with the league ID and a dash (e.g. `ahl-1029321`, `ahl-bel`).
 3. Register it in `AppContainer`: a `MultiLeagueScoresRepository.Source` with the league's ID,
@@ -128,7 +130,8 @@ Also: `docs/screenshots/` (README images).
 
 A league on HockeyTech's feed needs no new repository: add a `HockeyTechLeague` (client code,
 the public key from the league's website, record format), then a `HockeyTechRepository`, key
-provider and Settings entry for it, as for the AHL and SPHL.
+provider and Settings entry for it, as for the AHL, ECHL and SPHL. A league whose website runs on
+DigitalShift (HockeyShift) needs only a `DigitalShiftLeague` and a `DigitalShiftRepository`.
 
 ## Adding a news source
 Add one line to `data/news/NewsSources.kt`:
@@ -151,11 +154,18 @@ needs a partner API key. No key ships with the app: users enter their own under
 Settings > NAHL data (Gamesheet). The key is checked against Gamesheet before it is saved and
 is stored on the device only. Without a key the NAHL is left out (no games, teams or filter).
 
-AHL and SPHL scores, game details and teams come from HockeyTech's LeagueStat feed
-(`lscluster.hockeytech.com`), the data behind theahl.com and thesphl.com. Each league needs its
+AHL, ECHL and SPHL scores, game details and teams come from HockeyTech's LeagueStat feed
+(`lscluster.hockeytech.com`), the data behind theahl.com, echl.com and thesphl.com. Each league needs its
 own key; the app uses the public one that the league's website sends (`HockeyTechLeague`).
-Users can enter another under Settings > AHL data or SPHL data (HockeyTech), which is checked
-the same way as a Gamesheet key.
+Users can enter another under Settings > AHL data, ECHL data or SPHL data (HockeyTech), which is
+checked the same way as a Gamesheet key.
+
+FPHL scores, game details and teams come from DigitalShift (`web.api.digitalshift.ca`), the data
+behind federalhockey.com. There is no key: like any visitor's browser, the app asks for a ticket
+with the website's public ID (`DigitalShiftLeague`).
+
+LNAH scores and teams come from the schedule page of lnah.com, which has no API but carries the
+season's games as JSON.
 
 Notes on the HockeyTech data:
 - Days around today (one game day either way) come from the `scorebar` view, which is small
@@ -171,8 +181,30 @@ Notes on the HockeyTech data:
   a few different codes; `AhlTeamIdMigration` renames those favorites.
 - Logo files are named by team ID but sometimes carry a season (`373_94.png`) or are JPEGs, so
   the URLs from the team list are used rather than built.
-- Records are W-L-OTL-SOL for the AHL and W-L-OTL for the SPHL.
+- Records are W-L-OTL-SOL for the AHL and ECHL, and W-L-OTL for the SPHL.
 - Faceoffs and hits aren't recorded in every rink, so they are left out when both read 0.
+
+Notes on the DigitalShift data (FPHL):
+- Responses are parts of web pages. The schedule has its games as JSON; goals are read from the
+  table on the game's summary page, and the live period and clock from its header. If those
+  pages change, games still show with their scores, shots and penalty minutes.
+- The whole season (about 480 games, 90 KB gzipped) is kept for 30 minutes. Days around today
+  are fetched fresh, as just those games.
+- Records are counted from the season's results, as W-L-OTL.
+- Seasons have no dates, so the one for a day is picked by the years in its name.
+- Team IDs use the team's code (e.g. `fphl-bbb`), since the numeric ones change every season.
+  Game IDs include the season, which is needed to look a game up.
+
+Notes on the LNAH data:
+- The page has the whole season, about 40 KB gzipped. It is reloaded at most every 50 seconds
+  for days around today, and every 30 minutes otherwise. Only the current season is available.
+- There are no goals, team stats or clock, only the score, and the period if the site gives it.
+  Goals are on the game summary pages, which the site's robots.txt asks automated clients not
+  to fetch.
+- The site doesn't tell cancelled games from postponed ones; both show as postponed.
+- Logos come from the page's scoreboard, which only has teams playing around now. Others show
+  their abbreviation until one turns up.
+- Team IDs are the site's numbers (e.g. `lnah-92931`), which stay the same between seasons.
 
 Notes on the Gamesheet data:
 - Games, scores, goal scorers and team stats come from `stats/unifiedschedule` (the data
@@ -203,7 +235,7 @@ Notes on the Gamesheet data:
   minutes.
 - **Broadcasts and radio**: both come from the game's `landing` data (`tvBroadcasts` and each
   team's `radioLink`, an HLS stream). Network codes are expanded in `BroadcastNames`; unknown
-  codes are shown as they are. Not every team has a radio stream for every game. AHL and SPHL
+  codes are shown as they are. Not every team has a radio stream for every game. AHL, ECHL and SPHL
   teams link to their broadcaster's web page instead (iHeartRadio, Mixlr...), which opens in the
   browser.
 

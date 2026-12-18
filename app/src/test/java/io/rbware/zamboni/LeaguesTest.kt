@@ -2,6 +2,7 @@ package io.rbware.zamboni
 
 import io.rbware.zamboni.data.leagues.Leagues
 import io.rbware.zamboni.data.leagues.leagueIdOfTeam
+import io.rbware.zamboni.data.model.LeagueCategory
 import io.rbware.zamboni.data.model.Team
 import io.rbware.zamboni.data.preferences.EnabledLeaguesMigration
 import io.rbware.zamboni.ui.onboarding.OnboardingStep
@@ -17,7 +18,15 @@ class LeaguesTest {
     @Test
     fun nhlIsTheOnlyDefault() {
         assertEquals(setOf("nhl"), Leagues.defaultEnabledIds)
-        assertEquals(listOf("nhl", "ahl", "sphl", "nahl"), Leagues.all.map { it.id })
+        assertEquals(listOf("nhl", "ahl", "echl", "sphl", "fphl", "lnah", "nahl"), Leagues.all.map { it.id })
+    }
+
+    @Test
+    fun leaguesAreGroupedByLevel() {
+        assertEquals(LeagueCategory.entries.toList(), Leagues.byCategory.keys.toList())
+        assertEquals(listOf("nhl", "ahl", "echl", "sphl", "fphl"), Leagues.byCategory.getValue(LeagueCategory.PROFESSIONAL).map { it.id })
+        assertEquals(listOf("lnah"), Leagues.byCategory.getValue(LeagueCategory.SEMI_PROFESSIONAL).map { it.id })
+        assertEquals(listOf("nahl"), Leagues.byCategory.getValue(LeagueCategory.JUNIOR).map { it.id })
     }
 
     @Test
@@ -25,6 +34,7 @@ class LeaguesTest {
         assertEquals("ahl", leagueIdOfTeam("ahl-bel"))
         assertEquals("sphl", leagueIdOfTeam("sphl-fay"))
         assertEquals("nahl", leagueIdOfTeam("nahl-lone-star-brahmas"))
+        assertEquals("lnah", leagueIdOfTeam("lnah-92931"))
         assertNull(leagueIdOfTeam("xyz-abc"))
         assertNull(leagueIdOfTeam("dal"))
     }

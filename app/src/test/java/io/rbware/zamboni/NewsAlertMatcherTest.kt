@@ -1,6 +1,7 @@
 package io.rbware.zamboni
 
 import io.rbware.zamboni.data.model.League
+import io.rbware.zamboni.data.model.LeagueCategory
 import io.rbware.zamboni.data.model.NewsArticle
 import io.rbware.zamboni.data.model.NewsSource
 import io.rbware.zamboni.data.model.Team
@@ -13,7 +14,7 @@ import java.time.Duration
 import java.time.Instant
 
 class NewsAlertMatcherTest {
-    private val nhl = League("nhl", "NHL", "National Hockey League")
+    private val nhl = League("nhl", "NHL", "National Hockey League", LeagueCategory.PROFESSIONAL)
     private val source = NewsSource("src", "Source", "https://example.com/feed")
     private val now = Instant.parse("2026-11-15T12:00:00Z")
 

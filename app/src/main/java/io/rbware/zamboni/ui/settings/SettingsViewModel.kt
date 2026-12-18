@@ -70,6 +70,7 @@ data class SettingsUiState(
     val socialSources: List<SocialSource>? = null,
     val gamesheet: ApiKeyUiState = ApiKeyUiState(),
     val ahlKey: ApiKeyUiState = ApiKeyUiState(),
+    val echlKey: ApiKeyUiState = ApiKeyUiState(),
     val sphlKey: ApiKeyUiState = ApiKeyUiState(),
 )
 
@@ -86,6 +87,8 @@ class SettingsViewModel(
     nahlRepository: GamesheetNahlRepository,
     ahlKeyProvider: ApiKeyProvider,
     ahlRepository: HockeyTechRepository,
+    echlKeyProvider: ApiKeyProvider,
+    echlRepository: HockeyTechRepository,
     sphlKeyProvider: ApiKeyProvider,
     sphlRepository: HockeyTechRepository,
     private val notifier: Notifier,
@@ -123,22 +126,23 @@ class SettingsViewModel(
 
     private val gamesheetKey = KeyEditor(gamesheetKeyProvider, nahlRepository::checkKey, userPreferencesRepository::setGamesheetApiKey)
     private val ahlKey = KeyEditor(ahlKeyProvider, ahlRepository::checkKey, userPreferencesRepository::setAhlApiKey)
+    private val echlKey = KeyEditor(echlKeyProvider, echlRepository::checkKey, userPreferencesRepository::setEchlApiKey)
     private val sphlKey = KeyEditor(sphlKeyProvider, sphlRepository::checkKey, userPreferencesRepository::setSphlApiKey)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         userPreferencesRepository.userPreferences,
-        // Reload teams when a key changes, so AHL and NAHL teams appear or disappear with it.
-        combine(gamesheetKeyProvider.key, ahlKeyProvider.key, sphlKeyProvider.key) { a, b, c -> Triple(a, b, c) }
+        // Reload teams when a key changes, so that league's teams appear or disappear with it.
+        combine(gamesheetKeyProvider.key, ahlKeyProvider.key, echlKeyProvider.key, sphlKeyProvider.key) { it.toList() }
             .flatMapLatest { flow { emit(null); emit(teamRepository.getTeams()) } },
         combine(
             flow { emit(null); emit(newsSourceRepository.getSources()) },
             socialSourceRepository.sources,
         ) { news, social -> news to social },
-        combine(gamesheetKey.state, ahlKey.state, sphlKey.state) { a, b, c -> Triple(a, b, c) },
-    ) { prefs, teams, (newsSources, socialSources), (gamesheet, ahl, sphl) ->
+        combine(gamesheetKey.state, ahlKey.state, echlKey.state, sphlKey.state) { it.toList() },
+    ) { prefs, teams, (newsSources, socialSources), (gamesheet, ahl, echl, sphl) ->
         // Teams of turned-off leagues are hidden (their favorites stay saved).
         val shownTeams = teams?.filter { it.league.id in prefs.enabledLeagueIds }
-        SettingsUiState(prefs, shownTeams, newsSources, socialSources, gamesheet, ahl, sphl)
+        SettingsUiState(prefs, shownTeams, newsSources, socialSources, gamesheet, ahl, echl, sphl)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     /** Turns a league on or off; the last one that's on stays on. */
@@ -273,6 +277,10 @@ class SettingsViewModel(
 
     fun clearAhlKey() = ahlKey.clear()
 
+    fun saveEchlKey(key: String) = echlKey.save(key)
+
+    fun clearEchlKey() = echlKey.clear()
+
     fun saveSphlKey(key: String) = sphlKey.save(key)
 
     fun clearSphlKey() = sphlKey.clear()
@@ -292,6 +300,8 @@ class SettingsViewModel(
                     container.nahlRepository,
                     container.ahlKeyProvider,
                     container.ahlRepository,
+                    container.echlKeyProvider,
+                    container.echlRepository,
                     container.sphlKeyProvider,
                     container.sphlRepository,
                     container.notifier,
