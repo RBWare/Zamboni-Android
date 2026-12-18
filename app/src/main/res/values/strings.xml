@@ -352,4 +352,89 @@
     <string name="update_error_storage">There isn\'t enough storage space.</string>
     <string name="update_error_invalid">The downloaded file isn\'t a valid app package.</string>
     <string name="update_error_blocked">Installing apps is blocked on this device.</string>
+
+    <!-- Statistics -->
+    <string name="stat_short_games_played">GP</string>
+    <string name="stat_games_played">Games played</string>
+    <string name="stat_short_goals">G</string>
+    <string name="stat_goals">Goals</string>
+    <string name="stat_short_assists">A</string>
+    <string name="stat_assists">Assists</string>
+    <string name="stat_short_points">PTS</string>
+    <string name="stat_points">Points</string>
+    <string name="stat_short_plus_minus">+/-</string>
+    <string name="stat_plus_minus">Plus/minus</string>
+    <string name="stat_short_penalty_minutes">PIM</string>
+    <string name="stat_short_power_play_goals">PPG</string>
+    <string name="stat_power_play_goals">Power play goals</string>
+    <string name="stat_short_shorthanded_goals">SHG</string>
+    <string name="stat_shorthanded_goals">Shorthanded goals</string>
+    <string name="stat_short_game_winning_goals">GWG</string>
+    <string name="stat_game_winning_goals">Game-winning goals</string>
+    <string name="stat_short_shots">SOG</string>
+    <string name="stat_short_shooting_percentage" formatted="false">S%</string>
+    <string name="stat_shooting_percentage" formatted="false">Shooting %</string>
+    <string name="stat_short_time_on_ice">TOI</string>
+    <string name="stat_time_on_ice">Time on ice</string>
+    <string name="stat_short_faceoff_percentage" formatted="false">FO%</string>
+    <string name="stat_short_wins">W</string>
+    <string name="stat_wins">Wins</string>
+    <string name="stat_short_losses">L</string>
+    <string name="stat_losses">Losses</string>
+    <string name="stat_short_overtime_losses">OTL</string>
+    <string name="stat_overtime_losses">Overtime losses</string>
+    <string name="stat_short_goals_against_average">GAA</string>
+    <string name="stat_goals_against_average">Goals against avg.</string>
+    <string name="stat_short_save_percentage" formatted="false">SV%</string>
+    <string name="stat_save_percentage" formatted="false">Save %</string>
+    <string name="stat_short_shutouts">SO</string>
+    <string name="stat_shutouts">Shutouts</string>
+    <string name="stat_short_shots_against">SA</string>
+    <string name="stat_shots_against">Shots against</string>
+    <string name="stat_short_saves">SV</string>
+    <string name="stat_saves">Saves</string>
+    <string name="stat_short_point_percentage" formatted="false">P%</string>
+    <string name="stat_point_percentage" formatted="false">Points %</string>
+    <string name="stat_short_goals_for">GF</string>
+    <string name="stat_goals_for">Goals for</string>
+    <string name="stat_short_goals_against">GA</string>
+    <string name="stat_goals_against">Goals against</string>
+    <string name="stat_short_goal_differential">DIFF</string>
+    <string name="stat_goal_differential">Goal difference</string>
+    <string name="stat_short_power_play_percentage" formatted="false">PP%</string>
+    <string name="stat_power_play_percentage" formatted="false">Power play %</string>
+    <string name="stat_short_penalty_kill_percentage" formatted="false">PK%</string>
+    <string name="stat_penalty_kill_percentage" formatted="false">Penalty kill %</string>
+    <string name="stats_open_team">%1$s stats</string>
+    <string name="stats_open_player">%1$s stats</string>
+    <string name="stats_link">Stats</string>
+    <string name="stats_not_available">Stats aren\'t available</string>
+    <string name="stats_load_failed">Couldn\'t load stats</string>
+    <string name="stats_no_players">Player stats aren\'t available for this league.</string>
+    <string name="stats_no_season">No games this season.</string>
+    <string name="stats_home_record">Home</string>
+    <string name="stats_road_record">Away</string>
+    <string name="stats_last_ten">Last 10 games</string>
+    <string name="stats_skaters">Skaters</string>
+    <string name="stats_goalies">Goalies</string>
+    <string name="stats_player">Player</string>
+    <string name="stats_game">Game</string>
+    <string name="stats_season">%1$s season</string>
+    <string name="stats_this_season">This season</string>
+    <string name="stats_recent_games">Recent games</string>
+    <string name="stats_regular_seasons">Regular seasons</string>
+    <string name="stats_playoffs">Playoffs</string>
+    <string name="stats_season_column">Season</string>
+    <string name="stats_total">Total</string>
+    <string name="stats_bio">About</string>
+    <string name="stats_born">Born</string>
+    <string name="stats_from">From</string>
+    <string name="stats_height">Height</string>
+    <string name="stats_weight">Weight</string>
+    <string name="stats_shoots">Shoots</string>
+    <string name="stats_catches">Catches</string>
+    <string name="stats_left">Left</string>
+    <string name="stats_right">Right</string>
+    <string name="stats_sort_by">Sort by %1$s</string>
+    <string name="stats_sorted">Sorted</string>
 </resources>

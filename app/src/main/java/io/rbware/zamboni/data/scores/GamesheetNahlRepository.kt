@@ -4,13 +4,22 @@ import io.rbware.zamboni.data.leagues.Leagues
 import io.rbware.zamboni.data.model.GameDetails
 import io.rbware.zamboni.data.model.GameStatus
 import io.rbware.zamboni.data.model.League
+import io.rbware.zamboni.data.model.PlayerRef
+import io.rbware.zamboni.data.model.PlayerStats
 import io.rbware.zamboni.data.model.Schedule
 import io.rbware.zamboni.data.model.Team
+import io.rbware.zamboni.data.model.TeamStats
 import io.rbware.zamboni.data.remote.GamesheetApi
 import io.rbware.zamboni.data.remote.GamesheetLiveScoreboardClient
+import io.rbware.zamboni.data.remote.GamesheetPlayerDto
 import io.rbware.zamboni.data.remote.GamesheetScoreboardData
 import io.rbware.zamboni.data.remote.GamesheetSeasonDto
 import io.rbware.zamboni.data.remote.GamesheetUnifiedGameDto
+import io.rbware.zamboni.data.stats.StatsNotAvailableException
+import io.rbware.zamboni.data.stats.StatsRepository
+import io.rbware.zamboni.data.stats.fullName
+import io.rbware.zamboni.data.stats.gamesheetTeamStats
+import io.rbware.zamboni.data.stats.toPlayerStats
 import io.rbware.zamboni.data.teams.TeamRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -43,11 +52,13 @@ class GamesheetNahlRepository(
     private val liveScoreboard: GamesheetLiveScoreboardClient? = null,
     private val clubNid: String = LONE_STAR_BRAHMAS_NID,
     private val clock: Clock = Clock.system(ZoneId.of("America/Chicago")),
-) : ScoresRepository, TeamRepository {
+) : ScoresRepository, TeamRepository, StatsRepository {
 
     private val mutex = Mutex()
     private var seasons: Cached<List<GamesheetSeasonDto>>? = null
     private var teams: Cached<List<Team>>? = null
+    /** Gamesheet's team IDs this season by app team ID, from the same team list. */
+    private var seasonTeamIds: Map<String, Long> = emptyMap()
 
     /**
      * Games seen to be over, by Gamesheet game ID. Around the end of a game the sources
@@ -148,12 +159,46 @@ class GamesheetNahlRepository(
         val key = apiKey() ?: return emptyList()
         mutex.withLock { teams?.takeIf { it.isFreshFor(key, TEAMS_MAX_AGE) }?.let { return it.value } }
         val season = seasons(key).currentRegularSeason(LocalDate.now(clock)) ?: return emptyList()
-        val result = api.getTeams(key, season.id).data.orEmpty()
+        val dtos = api.getTeams(key, season.id).data.orEmpty()
+        val result = dtos
             .filter { !it.hidden && it.division?.title?.equals("GUEST", ignoreCase = true) != true }
             .map { it.toTeam() }
             .sortedBy { it.name }
-        mutex.withLock { teams = Cached(result, key) }
+        mutex.withLock {
+            teams = Cached(result, key)
+            seasonTeamIds = dtos.associate { nahlTeamId(it.title) to it.id }
+        }
         return result
+    }
+
+    private suspend fun seasonTeamId(team: Team): Long? {
+        getTeams()
+        return mutex.withLock { seasonTeamIds[team.id] }
+    }
+
+    override suspend fun getTeamStats(team: Team): TeamStats = coroutineScope {
+        val key = apiKey() ?: throw StatsNotAvailableException(team.name)
+        val season = seasons(key).currentRegularSeason(LocalDate.now(clock)) ?: throw StatsNotAvailableException(team.name)
+        val teamId = seasonTeamId(team) ?: throw StatsNotAvailableException(team.name)
+        val standings = async { api.getStandings(key, season.id).data.orEmpty() }
+        val skaters = async { api.getPlayers(key, season.id, teamId = teamId).data.orEmpty() }
+        val goalies = async { api.getGoalies(key, season.id, teamId = teamId).data.orEmpty() }
+        gamesheetTeamStats(teamId, season.title, standings.await(), skaters.await(), goalies.await())
+    }
+
+    /** Goals in live games only name the scorer, who is then looked for on the team. */
+    override suspend fun getPlayerStats(team: Team, player: PlayerRef): PlayerStats = coroutineScope {
+        val key = apiKey() ?: throw StatsNotAvailableException(player.name)
+        val season = seasons(key).currentRegularSeason(LocalDate.now(clock)) ?: throw StatsNotAvailableException(player.name)
+        val teamId = seasonTeamId(team)
+        val filterTeam = if (player.id == null) teamId ?: throw StatsNotAvailableException(player.name) else null
+        fun GamesheetPlayerDto.matches() =
+            if (player.id != null) id == player.id else fullName().equals(player.name, ignoreCase = true)
+        val skater = async { api.getPlayers(key, season.id, filterTeam, player.id).data?.firstOrNull { it.matches() } }
+        val goalie = async { api.getGoalies(key, season.id, filterTeam, player.id).data?.firstOrNull { it.matches() } }
+        skater.await()?.toPlayerStats(season.title, goalie = false, teamId)
+            ?: goalie.await()?.toPlayerStats(season.title, goalie = true, teamId)
+            ?: throw StatsNotAvailableException(player.name)
     }
 
     /** Checks [key] against the gateway without saving or caching anything. */

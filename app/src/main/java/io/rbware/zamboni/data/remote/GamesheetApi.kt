@@ -48,6 +48,31 @@ interface GamesheetApi {
         @Query("filter[seasons]") seasonId: Long,
     ): GamesheetResponse<List<GamesheetTeamDto>>
 
+    /** Skaters with their season stats. Give one of [teamId] and [playerId]; the whole league is large. */
+    @GET("stats/players")
+    suspend fun getPlayers(
+        @Header(API_KEY_HEADER) apiKey: String,
+        @Query("filter[seasons]") seasonId: Long,
+        @Query("filter[teams]") teamId: Long? = null,
+        @Query("filter[players]") playerId: Long? = null,
+    ): GamesheetResponse<List<GamesheetPlayerDto>>
+
+    /** Like [getPlayers], for goalies. */
+    @GET("stats/goalies")
+    suspend fun getGoalies(
+        @Header(API_KEY_HEADER) apiKey: String,
+        @Query("filter[seasons]") seasonId: Long,
+        @Query("filter[teams]") teamId: Long? = null,
+        @Query("filter[players]") playerId: Long? = null,
+    ): GamesheetResponse<List<GamesheetPlayerDto>>
+
+    /** The league table, by division. */
+    @GET("stats/standings")
+    suspend fun getStandings(
+        @Header(API_KEY_HEADER) apiKey: String,
+        @Query("filter[seasons]") seasonId: Long,
+    ): GamesheetResponse<List<GamesheetDivisionStandingsDto>>
+
     companion object {
         const val BASE_URL = "https://gateway.gamesheet.io/"
         const val API_KEY_HEADER = "X-Gamesheet-Partner-ApiKey"

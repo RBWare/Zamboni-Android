@@ -28,8 +28,8 @@ android {
         applicationId = "io.rbware.zamboni"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "3.2.0"
+        versionCode = 13
+        versionName = "4.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

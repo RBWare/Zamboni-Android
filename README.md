@@ -1,7 +1,7 @@
 # Zamboni
 
 Material 3 Android app (`io.rbware.zamboni`) built with Jetpack Compose, with adaptive layouts for phones, foldables and tablets.
-Version 3.2.0. Scores for the NHL, AHL, ECHL, SPHL, FPHL, LNAH and NAHL, hockey news from several feeds, a Social feed of
+Version 4.0.0. Scores for the NHL, AHL, ECHL, SPHL, FPHL, LNAH and NAHL, hockey news from several feeds, a Social feed of
 Mastodon accounts and YouTube channels, game and news alerts, Live Updates and team radio for
 your favorite teams.
 
@@ -14,6 +14,9 @@ your favorite teams.
   clocks count down every second between updates.
 - **Game details**: scoring by period, team stats, and "Where to watch": national and local
   TV and streaming broadcasts, and each team's radio broadcast to listen to in the app.
+- **Statistics**: tap a team in a game's details for its season (record, goals, power play) and
+  sortable skater and goalie tables, or a scorer or assist for that player's season, recent
+  games, past seasons and playoffs. How much there is depends on the league.
 - **Team radio**: keeps playing in the background with the usual media controls in the
   notification and on the lock screen. A now-playing bar above the navigation pauses, resumes
   or stops it from any tab, and opens the game when tapped.
@@ -95,6 +98,7 @@ app/src/main/java/io/rbware/zamboni/
 |   |-- model/                   # Game, Team, NewsArticle, ...
 |   |-- remote/                  # NHL, hockeynerd.com, HockeyTech and Gamesheet APIs (Retrofit) and response models
 |   |-- scores/                  # schedule + game details repositories and mappers
+|   |-- stats/                   # team and player statistics: repository interface, NHL source, every league's mapper
 |   |-- news/                    # RSS sources, parser and repository
 |   |-- social/                  # built-in accounts, Mastodon/ActivityPub and YouTube clients, feed
 |   |-- logos/                   # NHL logo URLs and offline prefetch
@@ -108,6 +112,7 @@ app/src/main/java/io/rbware/zamboni/
     |-- onboarding/              # first-run flow: welcome, teams, notifications, news, social
     |-- preferences/             # pickers shared by onboarding and Settings
     |-- scores/                  # Scores tab: date, filters, game list and game detail
+    |-- stats/                   # team and player statistics, opened from a game's details
     |-- news/                    # News tab: articles from the chosen RSS sources
     |-- social/                  # Social tab: posts and videos from the chosen accounts
     |-- settings/                # Settings tab: onboarding choices, HockeyTech and Gamesheet keys, About
@@ -125,7 +130,10 @@ Also: `docs/screenshots/` (README images).
 3. Register it in `AppContainer`: a `MultiLeagueScoresRepository.Source` with the league's ID,
    and its team repository in `CombinedTeamRepository`. A league that's turned off is never
    loaded, so it costs nothing until someone turns it on.
-4. If its source needs a key, follow the HockeyTech or Gamesheet pattern (`ApiKeyProvider`,
+4. For statistics, implement `StatsRepository` (usually on the same class) and add it to
+   `AppContainer.statsRepository`. Leave out stats the source doesn't have; throw
+   `StatsNotAvailableException` for a team or player it doesn't know.
+5. If its source needs a key, follow the HockeyTech or Gamesheet pattern (`ApiKeyProvider`,
    `ApiKeySection`) and show the Settings entry only while the league is on.
 
 A league on HockeyTech's feed needs no new repository: add a `HockeyTechLeague` (client code,
@@ -166,6 +174,26 @@ with the website's public ID (`DigitalShiftLeague`).
 
 LNAH scores and teams come from the schedule page of lnah.com, which has no API but carries the
 season's games as JSON.
+
+### Statistics
+| League | Team | Players |
+| --- | --- | --- |
+| NHL | standings, `club-stats` | `player/{id}/landing`: season, last 5 games, NHL career |
+| AHL, ECHL, SPHL | `statviewfeed` `teams` (also with `special=true`) and `players` | `statviewfeed` `player` |
+| FPHL | tables on the `standings/table` and `team/stats` pages | tables on the `player` page |
+| NAHL | `stats/standings`, `stats/players`, `stats/goalies` | the same, this season only |
+| LNAH | counted from the season's results | none |
+
+- The NHL API used has no power play or penalty kill rates.
+- SPHL tables have no wins column and count extra-time results together; wins are worked out
+  from games played, and the last 10 games are put in the same order as the record.
+- HockeyTech's team lists give a traded player's whole season, not just their games for that
+  team; it has no list split by team. The player's own page does split it.
+- FPHL tables are read by column heading. A traded player's main row has the whole season, so a
+  team's list uses the row below it for that team.
+- Goals in live NAHL games only name the scorer, who is then looked up by name on the team.
+- LNAH player pages are off limits to automated clients (robots.txt). Its points are left out, as
+  they can't be told from the results alone.
 
 Notes on the HockeyTech data:
 - Days around today (one game day either way) come from the `scorebar` view, which is small

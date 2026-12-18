@@ -106,6 +106,8 @@ data class GoalPlayer(
     val headshotUrl: String?,
     /** Season total including this goal or assist. */
     val seasonTotal: Int?,
+    /** The ID to look the player's stats up with; null if the source only gives a name. */
+    val statsId: Long? = id.takeIf { it > 0 },
 )
 
 /** One row of the team stats comparison. */

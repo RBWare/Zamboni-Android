@@ -4,9 +4,15 @@ import io.rbware.zamboni.data.leagues.Leagues
 import io.rbware.zamboni.data.model.GameDetails
 import io.rbware.zamboni.data.model.GameStatus
 import io.rbware.zamboni.data.model.League
+import io.rbware.zamboni.data.model.PlayerRef
+import io.rbware.zamboni.data.model.PlayerStats
 import io.rbware.zamboni.data.model.Schedule
 import io.rbware.zamboni.data.model.Team
+import io.rbware.zamboni.data.model.TeamStats
 import io.rbware.zamboni.data.remote.PublicationSportsApi
+import io.rbware.zamboni.data.stats.StatsNotAvailableException
+import io.rbware.zamboni.data.stats.StatsRepository
+import io.rbware.zamboni.data.stats.teamStatsFromResults
 import io.rbware.zamboni.data.teams.TeamRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -30,7 +36,7 @@ import kotlin.time.TimeSource
 class LnahRepository(
     private val api: PublicationSportsApi,
     private val clock: Clock = Clock.system(ZoneId.of("America/Toronto")),
-) : ScoresRepository, TeamRepository {
+) : ScoresRepository, TeamRepository, StatsRepository {
 
     private class Season(val games: List<LnahGame>, val records: Map<String, String>) {
         val at = TimeSource.Monotonic.markNow()
@@ -68,6 +74,14 @@ class LnahRepository(
         .flatMap { listOf(it.game.away, it.game.home) }
         .distinctBy { it.id }
         .sortedBy { it.name }
+
+    /** Only what the results tell; the page has no player stats. */
+    override suspend fun getTeamStats(team: Team): TeamStats =
+        teamStatsFromResults(team.id, season(OTHER_DAYS_MAX_AGE).games.map { it.game })
+            ?: throw StatsNotAvailableException(team.name)
+
+    override suspend fun getPlayerStats(team: Team, player: PlayerRef): PlayerStats =
+        throw StatsNotAvailableException(player.name)
 
     private suspend fun season(maxAge: Duration): Season = mutex.withLock {
         season?.takeIf { it.at.elapsedNow() < maxAge }?.let { return it }

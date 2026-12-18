@@ -226,7 +226,7 @@ internal fun parseGoals(boxscore: String, homeId: Long): List<Goal> {
 }
 
 /** "Acosta, Khristian" -> "Khristian Acosta". */
-private fun firstNameFirst(name: String): String {
+internal fun firstNameFirst(name: String): String {
     val parts = name.split(',', limit = 2).map { it.trim() }
     return if (parts.size == 2) "${parts[1]} ${parts[0]}" else name.trim()
 }

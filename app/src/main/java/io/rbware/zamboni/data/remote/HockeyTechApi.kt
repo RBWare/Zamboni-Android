@@ -94,6 +94,57 @@ interface HockeyTechApi {
         @Query("lang") lang: String = "en",
     ): ResponseBody
 
+    /** The league table. @param special power play and penalty kill figures instead of results. */
+    @GET(PATH)
+    suspend fun getTeamTable(
+        @Query("key") key: String,
+        @Query("client_code") clientCode: String,
+        @Query("season") seasonId: String,
+        @Query("special") special: Boolean,
+        @Query("feed") feed: String = "statviewfeed",
+        @Query("view") view: String = "teams",
+        @Query("groupTeamsBy") groupBy: String = "league",
+        @Query("context") context: String = "overall",
+        @Query("sort") sort: String = "points",
+        @Query("site_id") siteId: String = "0",
+        @Query("fmt") fmt: String = "json",
+        @Query("lang") lang: String = "en",
+    ): ResponseBody
+
+    /** One team's players. @param position "skaters" or "goalies". */
+    @GET(PATH)
+    suspend fun getPlayerTable(
+        @Query("key") key: String,
+        @Query("client_code") clientCode: String,
+        @Query("season") seasonId: String,
+        @Query("team") teamId: String,
+        @Query("position") position: String,
+        @Query("sort") sort: String,
+        @Query("feed") feed: String = "statviewfeed",
+        @Query("view") view: String = "players",
+        @Query("statsType") statsType: String = "standard",
+        @Query("rookies") rookies: String = "0",
+        @Query("qualified") qualified: String = "all",
+        @Query("limit") limit: Int = 100,
+        @Query("site_id") siteId: String = "0",
+        @Query("fmt") fmt: String = "json",
+        @Query("lang") lang: String = "en",
+    ): ResponseBody
+
+    /** One player's bio, seasons and games. */
+    @GET(PATH)
+    suspend fun getPlayer(
+        @Query("key") key: String,
+        @Query("client_code") clientCode: String,
+        @Query("player_id") playerId: Long,
+        @Query("feed") feed: String = "statviewfeed",
+        @Query("view") view: String = "player",
+        @Query("statsType") statsType: String = "standard",
+        @Query("site_id") siteId: String = "0",
+        @Query("fmt") fmt: String = "json",
+        @Query("lang") lang: String = "en",
+    ): ResponseBody
+
     companion object {
         const val BASE_URL = "https://lscluster.hockeytech.com/"
         private const val PATH = "feed/index.php"

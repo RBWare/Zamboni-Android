@@ -4,16 +4,25 @@ import io.rbware.zamboni.data.model.Game
 import io.rbware.zamboni.data.model.GameDetails
 import io.rbware.zamboni.data.model.GameStatus
 import io.rbware.zamboni.data.model.League
+import io.rbware.zamboni.data.model.PlayerRef
+import io.rbware.zamboni.data.model.PlayerStats
 import io.rbware.zamboni.data.model.Schedule
 import io.rbware.zamboni.data.model.Team
+import io.rbware.zamboni.data.model.TeamStats
 import io.rbware.zamboni.data.remote.HockeyTechApi
 import io.rbware.zamboni.data.remote.HockeyTechClockDto
 import io.rbware.zamboni.data.remote.HockeyTechClockResponse
 import io.rbware.zamboni.data.remote.HockeyTechGameSummaryDto
 import io.rbware.zamboni.data.remote.HockeyTechKeyRejectedException
+import io.rbware.zamboni.data.remote.HockeyTechPlayerResponse
 import io.rbware.zamboni.data.remote.HockeyTechSeasonDto
 import io.rbware.zamboni.data.remote.HockeyTechSiteKitResponse
+import io.rbware.zamboni.data.remote.HockeyTechTable
 import io.rbware.zamboni.data.remote.decodeHockeyTech
+import io.rbware.zamboni.data.stats.StatsNotAvailableException
+import io.rbware.zamboni.data.stats.StatsRepository
+import io.rbware.zamboni.data.stats.hockeyTechTeamStats
+import io.rbware.zamboni.data.stats.toPlayerStats
 import io.rbware.zamboni.data.teams.TeamRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -45,13 +54,15 @@ class HockeyTechRepository(
     private val api: HockeyTechApi,
     private val apiKey: suspend () -> String?,
     private val clock: Clock = Clock.system(ZoneId.of("America/New_York")),
-) : ScoresRepository, TeamRepository {
+) : ScoresRepository, TeamRepository, StatsRepository {
 
     private val mutex = Mutex()
     private var seasons: Cached<List<HockeyTechSeasonDto>>? = null
     private var teams: Cached<List<Team>>? = null
     /** Logo URLs by HockeyTech team ID, from the same team list. */
     private var teamLogos: Map<String, String> = emptyMap()
+    /** HockeyTech team IDs by app team ID, from the same team list. */
+    private var feedTeamIds: Map<String, String> = emptyMap()
     private val schedules = mutableMapOf<String, Cached<List<DatedGame>>>()
 
     /** Cached data is only reused with the key it was fetched with. */
@@ -111,6 +122,7 @@ class HockeyTechRepository(
         mutex.withLock {
             teams = Cached(result, key)
             teamLogos = dtos.mapNotNull { dto -> dto.logo?.let { dto.id to it } }.toMap()
+            feedTeamIds = dtos.associate { league.teamId(it.code) to it.id }
         }
         return result
     }
@@ -126,6 +138,41 @@ class HockeyTechRepository(
         throw e
     } catch (e: Exception) {
         emptyMap()
+    }
+
+    override suspend fun getTeamStats(team: Team): TeamStats = coroutineScope {
+        val key = apiKey() ?: throw StatsNotAvailableException(team.name)
+        val season = seasons(key).currentRegularSeason(LocalDate.now(clock)) ?: throw StatsNotAvailableException(team.name)
+        getTeams()
+        val feedId = mutex.withLock { feedTeamIds[team.id] } ?: throw StatsNotAvailableException(team.name)
+        fun teams(special: Boolean) = async {
+            api.getTeamTable(key, league.clientCode, season.id, special).decodeHockeyTech<List<HockeyTechTable>>()
+        }
+        fun players(position: String, sort: String) = async {
+            api.getPlayerTable(key, league.clientCode, season.id, feedId, position, sort).decodeHockeyTech<List<HockeyTechTable>>()
+        }
+        val standings = teams(special = false)
+        val specialTeams = teams(special = true)
+        val skaters = players("skaters", sort = "points")
+        val goalies = players("goalies", sort = "gaa")
+        hockeyTechTeamStats(
+            code = team.abbreviation,
+            season = season.name,
+            shootoutLossesInRecord = league.shootoutLossesInRecord,
+            standings = standings.await(),
+            specialTeams = specialTeams.await(),
+            skaters = skaters.await(),
+            goalies = goalies.await(),
+        )
+    }
+
+    override suspend fun getPlayerStats(team: Team, player: PlayerRef): PlayerStats {
+        val key = apiKey()
+        val id = player.id
+        if (key == null || id == null) throw StatsNotAvailableException(player.name)
+        val stats = api.getPlayer(key, league.clientCode, id).decodeHockeyTech<HockeyTechPlayerResponse>().toPlayerStats()
+        if (stats.name.isEmpty()) throw StatsNotAvailableException(player.name)
+        return stats
     }
 
     /** Checks [key] against the feed without saving or caching anything. */

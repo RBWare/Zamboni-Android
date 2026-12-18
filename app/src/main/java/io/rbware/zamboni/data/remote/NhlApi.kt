@@ -38,6 +38,14 @@ interface NhlApi {
     @GET("v1/standings/{date}")
     suspend fun getStandings(@Path("date") date: String): NhlStandingsResponse
 
+    /** Season stats of everyone who has played for [team] ("DAL") this season. */
+    @GET("v1/club-stats/{team}/now")
+    suspend fun getClubStats(@Path("team") team: String): NhlClubStatsResponse
+
+    /** A player's bio, season, career and latest games. Responds 404 for unknown IDs. */
+    @GET("v1/player/{playerId}/landing")
+    suspend fun getPlayer(@Path("playerId") playerId: Long): NhlPlayerResponse
+
     companion object {
         const val BASE_URL = "https://api-web.nhle.com/"
 

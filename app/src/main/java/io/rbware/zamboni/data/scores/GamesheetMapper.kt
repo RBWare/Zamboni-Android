@@ -280,6 +280,7 @@ private fun GamesheetScoreboardData.liveGoals(): List<Goal> {
                 number = null,
                 headshotUrl = goal.dto.photoUrl?.let(::withImageVariant),
                 seasonTotal = null,
+                statsId = null,
             ),
             assists = null,
         )

@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,20 +54,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -85,6 +94,7 @@ import io.rbware.zamboni.data.model.GameStatus
 import io.rbware.zamboni.data.model.Goal
 import io.rbware.zamboni.data.model.GoalPlayer
 import io.rbware.zamboni.data.model.GoalStrength
+import io.rbware.zamboni.data.model.PlayerRef
 import io.rbware.zamboni.data.model.RadioStream
 import io.rbware.zamboni.data.model.StatValue
 import io.rbware.zamboni.data.model.Team
@@ -125,6 +135,8 @@ fun GameDetail(
     onClose: () -> Unit,
     /** Called with each fresh copy of the game, so the scores list can show the same. */
     onGameLoaded: (Game) -> Unit = {},
+    onTeamClick: (Team) -> Unit = {},
+    onPlayerClick: (Team, PlayerRef) -> Unit = { _, _ -> },
     viewModel: GameDetailViewModel = viewModel(factory = GameDetailViewModel.Factory),
 ) {
     LaunchedEffect(gameId) { viewModel.show(gameId) }
@@ -212,7 +224,7 @@ fun GameDetail(
                     if (current?.isLoading == true) {
                         LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 16.dp))
                     }
-                    ScoreHeader(game)
+                    ScoreHeader(game, onTeamClick)
                     val mute by viewModel.muteState.collectAsStateWithLifecycle()
                     if (mute.canMute(game)) {
                         MuteGameRow(
@@ -225,7 +237,7 @@ fun GameDetail(
                     }
                     if (details != null) {
                         if (game.status !is GameStatus.Scheduled) {
-                            ScoringSection(details, game)
+                            ScoringSection(details, game, onPlayerClick)
                         }
                         if (details.teamStats.isNotEmpty()) {
                             TeamStatsSection(details.teamStats, game)
@@ -274,14 +286,14 @@ private fun SectionTitle(text: String) {
 // region Header
 
 @Composable
-private fun ScoreHeader(game: Game) {
+private fun ScoreHeader(game: Game, onTeamClick: (Team) -> Unit) {
     // Top-aligned so both logos sit on the same line and both names start on the same line,
     // even when one name wraps to two lines.
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
     ) {
-        HeaderTeam(game.away, game.awayRecord, Modifier.weight(1f))
+        HeaderTeam(game.away, game.awayRecord, onTeamClick, Modifier.weight(1f))
         // Centered on the logos rather than on the whole row. Not weighted, so the team names
         // get the remaining width.
         Column(
@@ -308,13 +320,23 @@ private fun ScoreHeader(game: Game) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        HeaderTeam(game.home, game.homeRecord, Modifier.weight(1f))
+        HeaderTeam(game.home, game.homeRecord, onTeamClick, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun HeaderTeam(team: Team, record: String?, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun HeaderTeam(team: Team, record: String?, onClick: (Team) -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(
+                onClickLabel = stringResource(R.string.stats_open_team, team.name),
+                role = Role.Button,
+                onClick = { onClick(team) },
+            )
+            .padding(bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         TeamBadge(team, size = HeaderLogoSize)
         Spacer(Modifier.height(8.dp))
         Text(team.name, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
@@ -325,6 +347,12 @@ private fun HeaderTeam(team: Team, record: String?, modifier: Modifier = Modifie
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Text(
+            stringResource(R.string.stats_link),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
@@ -333,7 +361,7 @@ private fun HeaderTeam(team: Team, record: String?, modifier: Modifier = Modifie
 // region Scoring
 
 @Composable
-private fun ScoringSection(details: GameDetails, game: Game) {
+private fun ScoringSection(details: GameDetails, game: Game, onPlayerClick: (Team, PlayerRef) -> Unit) {
     SectionTitle(stringResource(R.string.game_section_scoring))
     if (details.goals.isEmpty()) {
         Text(
@@ -353,7 +381,7 @@ private fun ScoringSection(details: GameDetails, game: Game) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
         )
-        goals.forEach { GoalRow(it, game) }
+        goals.forEach { GoalRow(it, game, onPlayerClick) }
     }
 }
 
@@ -365,16 +393,33 @@ private fun periodHeader(period: Int, isOvertime: Boolean): String = when {
 }
 
 @Composable
-private fun GoalRow(goal: Goal, game: Game) {
+private fun GoalRow(goal: Goal, game: Game, onPlayerClick: (Team, PlayerRef) -> Unit) {
     val team = if (goal.side == TeamSide.AWAY) game.away else game.home
+    val openScorer by rememberUpdatedState { onPlayerClick(team, goal.scorer.toRef()) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            // The scorer; each assist has its own link.
+            .clickable(
+                enabled = goal.scorer.name.isNotEmpty(),
+                onClickLabel = stringResource(R.string.stats_open_player, goal.scorer.name),
+                onClick = { openScorer() },
+            )
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerHeadshot(goal.scorer, team)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                // The assist links below have touch areas larger than their text, which would
+                // otherwise cover this line. The row's own click already describes the action.
+                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                    detectTapGestures { if (goal.scorer.name.isNotEmpty()) openScorer() }
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     withTotal(goal.scorer),
                     style = MaterialTheme.typography.titleSmall,
@@ -391,11 +436,20 @@ private fun GoalRow(goal: Goal, game: Game) {
             }
             // Null when the source doesn't report assists; say nothing rather than "Unassisted".
             goal.assists?.let { assists ->
+                val linkStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
                 Text(
                     if (assists.isEmpty()) {
-                        stringResource(R.string.goal_unassisted)
+                        AnnotatedString(stringResource(R.string.goal_unassisted))
                     } else {
-                        assists.joinToString(", ") { withTotal(it) }
+                        buildAnnotatedString {
+                            assists.forEachIndexed { index, player ->
+                                if (index > 0) append(", ")
+                                val link = LinkAnnotation.Clickable("assist-$index", linkStyle) {
+                                    onPlayerClick(team, player.toRef())
+                                }
+                                withLink(link) { append(withTotal(player)) }
+                            }
+                        }
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -415,6 +469,8 @@ private fun GoalRow(goal: Goal, game: Game) {
         }
     }
 }
+
+private fun GoalPlayer.toRef() = PlayerRef(statsId, name)
 
 private fun withTotal(player: GoalPlayer): String =
     player.seasonTotal?.let { "${player.name} ($it)" } ?: player.name

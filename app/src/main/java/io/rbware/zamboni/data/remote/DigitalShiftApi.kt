@@ -65,6 +65,28 @@ interface DigitalShiftApi {
         @Query("game_id") gameId: Long,
     ): DigitalShiftPartial
 
+    /** The league table. */
+    @GET("partials/stats/standings/table")
+    suspend fun getStandings(
+        @Header("Authorization") authorization: String,
+        @Query("season_id") seasonId: Long,
+    ): DigitalShiftPartial
+
+    /** A team's skater and goalie stats. [teamId] is for one season. */
+    @GET("partials/stats/team/stats")
+    suspend fun getTeamStats(
+        @Header("Authorization") authorization: String,
+        @Query("league_id") leagueId: Int,
+        @Query("team_id") teamId: Long,
+    ): DigitalShiftPartial
+
+    /** A player's page: bio, seasons and games. */
+    @GET("partials/stats/player")
+    suspend fun getPlayer(
+        @Header("Authorization") authorization: String,
+        @Query("player_id") playerId: Long,
+    ): DigitalShiftPartial
+
     companion object {
         const val BASE_URL = "https://web.api.digitalshift.ca/"
 

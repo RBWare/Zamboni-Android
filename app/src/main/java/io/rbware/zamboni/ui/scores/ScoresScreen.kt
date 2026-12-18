@@ -83,6 +83,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.rbware.zamboni.R
 import io.rbware.zamboni.data.model.League
 import io.rbware.zamboni.ui.components.MessageState
+import io.rbware.zamboni.ui.stats.StatsRoute
+import io.rbware.zamboni.ui.stats.StatsScreen
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 import java.time.Instant
@@ -107,16 +109,22 @@ fun ScoresScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedGameId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Statistics opened from the selected game, on top of its details; the last one shows.
+    var statsStack by rememberSaveable(stateSaver = StatsRoute.StackSaver) { mutableStateOf(emptyList<StatsRoute>()) }
+
     // Opened from a notification: show that game's details.
     LaunchedEffect(openGameId) {
         if (openGameId != null) {
             selectedGameId = openGameId
+            statsStack = emptyList()
             onOpenGameHandled()
         }
     }
     val sideBySide = calculatePaneScaffoldDirective(currentWindowAdaptiveInfo()).maxHorizontalPartitions > 1
 
-    BackHandler(enabled = selectedGameId != null) { selectedGameId = null }
+    BackHandler(enabled = selectedGameId != null) {
+        if (statsStack.isNotEmpty()) statsStack = statsStack.dropLast(1) else selectedGameId = null
+    }
 
     // Live updates: re-fetch on the API's suggested interval, only while the screen is visible.
     // Restarts after each response, since the API returns a fresh interval every time. Coming
@@ -137,7 +145,10 @@ fun ScoresScreen(
     }
 
     val actions = ScoresActions(
-        onGameClick = { id -> selectedGameId = id },
+        onGameClick = { id ->
+            selectedGameId = id
+            statsStack = emptyList()
+        },
         onPreviousDay = viewModel::previousDay,
         onNextDay = viewModel::nextDay,
         onToday = viewModel::goToToday,
@@ -158,14 +169,34 @@ fun ScoresScreen(
         }
     }
     val detail: @Composable (String) -> Unit = { gameId ->
-        GameDetail(
-            gameId = gameId,
-            listGame = state.games?.firstOrNull { it.id == gameId },
-            today = state.today,
-            closeStyle = if (sideBySide) DetailCloseStyle.CLOSE else DetailCloseStyle.BACK,
-            onClose = { selectedGameId = null },
-            onGameLoaded = viewModel::applyGameUpdate,
-        )
+        AnimatedContent(
+            targetState = statsStack,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "game-stats",
+        ) { stack ->
+            val route = stack.lastOrNull()
+            // Keeps the scroll position of the game or team while something opened from it shows.
+            stateHolder.SaveableStateProvider("detail-$gameId-${stack.size}-${route?.team?.id}-${route?.player}") {
+                if (route != null) {
+                    StatsScreen(
+                        route = route,
+                        onBack = { statsStack = statsStack.dropLast(1) },
+                        onPlayerClick = { team, player -> statsStack = statsStack + StatsRoute(team, player) },
+                    )
+                } else {
+                    GameDetail(
+                        gameId = gameId,
+                        listGame = state.games?.firstOrNull { it.id == gameId },
+                        today = state.today,
+                        closeStyle = if (sideBySide) DetailCloseStyle.CLOSE else DetailCloseStyle.BACK,
+                        onClose = { selectedGameId = null },
+                        onGameLoaded = viewModel::applyGameUpdate,
+                        onTeamClick = { team -> statsStack = listOf(StatsRoute(team)) },
+                        onPlayerClick = { team, player -> statsStack = listOf(StatsRoute(team, player)) },
+                    )
+                }
+            }
+        }
     }
 
     if (sideBySide) {

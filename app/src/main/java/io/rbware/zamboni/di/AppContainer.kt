@@ -35,6 +35,9 @@ import io.rbware.zamboni.data.scores.isLnahGameId
 import io.rbware.zamboni.data.scores.isNahlGameId
 import io.rbware.zamboni.data.scores.NhlScoresRepository
 import io.rbware.zamboni.data.scores.ScoresRepository
+import io.rbware.zamboni.data.stats.MultiLeagueStatsRepository
+import io.rbware.zamboni.data.stats.NhlStatsRepository
+import io.rbware.zamboni.data.stats.StatsRepository
 import io.rbware.zamboni.data.social.MastodonClient
 import io.rbware.zamboni.data.social.SocialFeedRepository
 import io.rbware.zamboni.data.social.SocialSourceRepository
@@ -217,6 +220,19 @@ class AppContainer(context: Context) {
         ),
         enabledLeagueIds = { userPreferencesRepository.userPreferences.first().enabledLeagueIds },
         onLeagueFailed = { Log.w("Scores", "A league failed to load: $it") },
+    )
+
+    /** Team and player statistics, by league. */
+    val statsRepository: StatsRepository = MultiLeagueStatsRepository(
+        mapOf(
+            Leagues.NHL.id to NhlStatsRepository(nhlApi),
+            Leagues.AHL.id to ahlRepository,
+            Leagues.ECHL.id to echlRepository,
+            Leagues.SPHL.id to sphlRepository,
+            Leagues.FPHL.id to fphlRepository,
+            Leagues.LNAH.id to lnahRepository,
+            Leagues.NAHL.id to nahlRepository,
+        ),
     )
 
     /** Available feeds; add new ones in [io.rbware.zamboni.data.news.NewsSources]. */

@@ -4,12 +4,19 @@ import io.rbware.zamboni.data.model.Game
 import io.rbware.zamboni.data.model.GameDetails
 import io.rbware.zamboni.data.model.GameStatus
 import io.rbware.zamboni.data.model.League
+import io.rbware.zamboni.data.model.PlayerRef
+import io.rbware.zamboni.data.model.PlayerStats
 import io.rbware.zamboni.data.model.Schedule
 import io.rbware.zamboni.data.model.Team
+import io.rbware.zamboni.data.model.TeamStats
 import io.rbware.zamboni.data.remote.DigitalShiftApi
 import io.rbware.zamboni.data.remote.DigitalShiftFiltersResponse
 import io.rbware.zamboni.data.remote.DigitalShiftGameDto
 import io.rbware.zamboni.data.remote.DigitalShiftLoginRequest
+import io.rbware.zamboni.data.stats.StatsNotAvailableException
+import io.rbware.zamboni.data.stats.StatsRepository
+import io.rbware.zamboni.data.stats.digitalShiftPlayerStats
+import io.rbware.zamboni.data.stats.digitalShiftTeamStats
 import io.rbware.zamboni.data.teams.TeamRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -38,7 +45,7 @@ class DigitalShiftRepository(
     private val league: DigitalShiftLeague,
     private val api: DigitalShiftApi,
     private val clock: Clock = Clock.system(ZoneId.of("America/New_York")),
-) : ScoresRepository, TeamRepository {
+) : ScoresRepository, TeamRepository, StatsRepository {
 
     private val mutex = Mutex()
     private var ticket: String? = null
@@ -94,6 +101,32 @@ class DigitalShiftRepository(
             .flatMap { listOf(it.away, it.home) }
             .distinctBy { it.id }
             .sortedBy { it.name }
+    }
+
+    override suspend fun getTeamStats(team: Team): TeamStats = coroutineScope {
+        val seasons = filters().season
+        val seasonId = seasons?.selectedId ?: throw StatsNotAvailableException(team.name)
+        val teamId = seasonGames(seasonId).firstNotNullOfOrNull { game ->
+            when (team.id) {
+                game.homeCode?.let(league::teamId) -> game.homeId
+                game.awayCode?.let(league::teamId) -> game.awayId
+                else -> null
+            }
+        } ?: throw StatsNotAvailableException(team.name)
+        val standings = async { withTicket { api.getStandings(it, seasonId) }.content }
+        val players = async { withTicket { api.getTeamStats(it, league.leagueId, teamId) }.content }
+        val name = seasons.options.firstOrNull { it.id == seasonId }?.name
+        digitalShiftTeamStats(teamId, name, standings.await(), players.await())
+    }
+
+    override suspend fun getPlayerStats(team: Team, player: PlayerRef): PlayerStats {
+        val id = player.id ?: throw StatsNotAvailableException(player.name)
+        val page = try {
+            withTicket { api.getPlayer(it, id) }.content
+        } catch (e: HttpException) {
+            throw if (e.code() == 400 || e.code() == 404) StatsNotAvailableException(player.name) else e
+        }
+        return digitalShiftPlayerStats(page) ?: throw StatsNotAvailableException(player.name)
     }
 
     /** The period and clock of a game in progress. Null otherwise, or if its page has none. */
